@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>역사DB의 이해와 활용 — Lecture Archive</title>
+<style>
+:root { --line:#e0e0e0; --muted:#6a6a6a; --text:#1a1a1a; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:system-ui,'Malgun Gothic','Apple SD Gothic Neo',sans-serif;
+       color:var(--text); background:#fff; line-height:1.7;
+       -webkit-font-smoothing:antialiased; }
+.wrap { max-width:1120px; margin:0 auto; padding:56px 28px 80px; }
+.crumb { font-size:14px; color:var(--muted); margin-bottom:10px; }
+.crumb a { color:var(--muted); text-decoration:none; }
+.crumb a:hover { color:var(--text); }
+h1 { font-size:34px; font-weight:700; letter-spacing:-.01em; }
+.meta { font-size:15px; color:var(--muted); margin-top:14px; }
+.note { font-size:14px; color:var(--muted); background:#f7f7f5; border-radius:8px;
+        padding:16px 18px; margin-top:22px; }
+.rule { height:1px; background:var(--line); margin:34px 0 30px; }
+.grid { display:grid; grid-template-columns:repeat(3,1fr); gap:28px 24px; }
+.card { display:block; text-decoration:none; color:inherit; }
+.thumb { border:1px solid var(--line); border-radius:8px; height:320px;
+         display:flex; align-items:center; justify-content:center;
+         overflow:hidden; background:#fff; transition:border-color .15s; }
+.thumb img { max-width:100%; max-height:100%; object-fit:contain; display:block; }
+.card:hover .thumb { border-color:#999; }
+.t { font-size:17px; font-weight:700; margin-top:14px; line-height:1.45; }
+.n { font-size:14px; color:var(--muted); margin-top:4px; }
+.d { font-size:14px; color:#4a4a4a; margin-top:8px; line-height:1.6; }
+.back { display:inline-flex; align-items:center; gap:7px; font-size:14px; color:var(--muted);
+        text-decoration:none; border:1px solid var(--line); border-radius:6px; padding:7px 13px;
+        transition:border-color .15s, color .15s; }
+.back:hover { border-color:#999; color:var(--text); }
+.topnav { margin-bottom:24px; display:flex; gap:8px; flex-wrap:wrap; }
+.bottomnav { margin-top:48px; display:flex; gap:8px; flex-wrap:wrap; }
+#lb { position:fixed; inset:0; background:rgba(0,0,0,.92); display:none;
+      align-items:center; justify-content:center; z-index:50; }
+#lb.on { display:flex; }
+#lb img { max-width:94vw; max-height:82vh; object-fit:contain; }
+#lb .bar { position:fixed; top:0; left:0; right:0; display:flex; align-items:center; gap:14px;
+           padding:14px 18px; color:#fff; font-size:14px; background:rgba(0,0,0,.55); }
+#lb .cap { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#lb a, #lb button { color:#fff; background:none; border:1px solid rgba(255,255,255,.55);
+           border-radius:6px; padding:6px 12px; font-size:14px; font-family:inherit;
+           cursor:pointer; text-decoration:none; white-space:nowrap; }
+#lb a:hover, #lb button:hover { border-color:#fff; }
+footer { margin-top:64px; padding-top:22px; border-top:1px solid var(--line);
+         font-size:13px; color:var(--muted); line-height:1.75; }
+footer a { color:var(--muted); }
+@media (max-width:900px) { .grid { grid-template-columns:repeat(2,1fr); } }
+@media (max-width:600px) { .grid { grid-template-columns:1fr; } .wrap { padding:36px 20px 60px; }
+                           h1 { font-size:25px; } .thumb { height:auto; } }
+#lbpage{position:absolute;top:58px;left:0;right:0;bottom:0;overflow:auto;text-align:center}#lbcv{background:#fff;display:inline-block;vertical-align:top}#lbmsg{color:#fff;padding:30px}#lb a,#lb button{flex:none}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.links a{font-size:13px;color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:5px 11px}.links a:hover{border-color:#999}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="topnav"><a class="back" href="../../">← Lecture Archive</a><a class="back" href="https://github.com/littlekg87/Lecture_Archive">GitHub 저장소</a></div>
+<h1>역사DB의 이해와 활용</h1>
+<div class="meta">2026학년도 2학기 · 게시 11편<br>
+이 수업이 끝나면, 자기 손으로 만든 역사 데이터베이스를 하나씩 갖게 된다!</div>
+
+<div class="note">학생이 제작한 학술포스터 원본(PDF)과 결과물입니다. 공개에 동의한 자료만 게시하였으며, 저작권은 각 제작 학생에게 있습니다. 여러 명이 함께 수행한 프로젝트는 참여자를 모두 표기하였습니다.</div>
+
+<div class="rule"></div>
+
+<div class="grid">
+<div class="work">
+<a class="card" href="works/kim-gyeongmin.pdf">
+  <div class="thumb"><img src="thumbs/kim-gyeongmin.jpg" alt="중심 상업시설의 변혁을 통해 분석한 서울의 발전사"></div>
+  <div class="t">중심 상업시설의 변혁을 통해 분석한 서울의 발전사</div>
+  <div class="n">김경민</div>
+  <div class="d">서울의 대규모점포 468건(1955~2026년)을 데이터베이스로 구축하고 kepler.gl로 시각화하여, 상업시설의 입지와 업태 변화가 도시개발·경제성장과 맞물려 있음을 확인하였다.</div>
+</a>
+<div class="links"><a href="interactive/kim-gyeongmin-gis.html" target="_blank" rel="noopener">지도 보기</a><a href="interactive/kim-gyeongmin-slides.html" target="_blank" rel="noopener">발표자료 보기</a></div>
+</div>
+
+<div class="work">
+<a class="card" href="works/kim-seonwoo.pdf">
+  <div class="thumb"><img src="thumbs/kim-seonwoo.jpg" alt="스타크래프트 종족 및 유닛과 건물의 이해"></div>
+  <div class="t">스타크래프트 종족 및 유닛과 건물의 이해</div>
+  <div class="n">김선우</div>
+  <div class="d">스타크래프트 세 종족의 유닛·건물·연구·스킬 등 310개 항목을 7종의 데이터베이스로 정리하고, 선행 조건과 필요 자원을 검색하고 계산할 수 있는 그래프를 구현하였다.</div>
+</a>
+<div class="links"><a href="interactive/kim-seonwoo-graph.html" target="_blank" rel="noopener">그래프 보기</a></div>
+</div>
+
+<div class="work">
+<a class="card" href="works/kim-yeseo-park-sihyeon.pdf">
+  <div class="thumb"><img src="thumbs/kim-yeseo-park-sihyeon.jpg" alt="문화 유산과 자연적 특성의 연관성에 대하여"></div>
+  <div class="t">문화 유산과 자연적 특성의 연관성에 대하여</div>
+  <div class="n">김예서, 박시현</div>
+  <div class="d">통일신라 불교 유산 440건과 수치지질도를 kepler.gl에서 겹쳐, 영주·경산 등지에서 화강암 분포와 화강암 문화유산의 분포가 연관되는 양상을 살펴보았다.</div>
+</a>
+<div class="links"><a href="interactive/kim-yeseo-park-sihyeon-gis.html" target="_blank" rel="noopener">지도 보기</a></div>
+</div>
+
+<div class="work">
+<a class="card" href="works/kim-yuseong.pdf">
+  <div class="thumb"><img src="thumbs/kim-yuseong.jpg" alt="서울 주요 도심지–인천·김포공항 대중교통 접근성 비교를 위한 그래프 데이터베이스 구축"></div>
+  <div class="t">서울 주요 도심지–인천·김포공항 대중교통 접근성 비교를 위한 그래프 데이터베이스 구축</div>
+  <div class="n">김유성</div>
+  <div class="d">서울 도심지 12곳과 인천·김포공항을 잇는 철도망을 Neo4j로 구축하고 최단경로를 계산하여, 공항 접근성의 격차가 공항철도를 타기 전 구간에서 생긴다는 점을 확인하였다.</div>
+</a>
+</div>
+
+<div class="work">
+<a class="card" href="works/kim-eunha-jo-wonseok.pdf">
+  <div class="thumb"><img src="thumbs/kim-eunha-jo-wonseok.jpg" alt="승리에 가려진 46번의 패배"></div>
+  <div class="t">승리에 가려진 46번의 패배</div>
+  <div class="n">김은하, 조원석</div>
+  <div class="d">『6·25전쟁 주요 전투 1』의 전투 172건을 다섯 가지 기준으로 다시 판정하여, 패배 46건이 개전 초기와 중공군 개입기, 국군 단독 구역에 몰려 있음을 보였다.</div>
+</a>
+<div class="links"><a href="interactive/kim-eunha-jo-wonseok-slides.html" target="_blank" rel="noopener">발표자료 보기</a></div>
+</div>
+
+<div class="work">
+<a class="card" href="works/park-minhyeong-jeong-jiwon.pdf">
+  <div class="thumb"><img src="thumbs/park-minhyeong-jeong-jiwon.jpg" alt="프랑스 파리 레지스탕스 활동의 변화: 레지스탕스 신화와 공산주의의 영향"></div>
+  <div class="t">프랑스 파리 레지스탕스 활동의 변화: 레지스탕스 신화와 공산주의의 영향</div>
+  <div class="n">박민형, 정지원</div>
+  <div class="d">1940~1944년 파리 일대의 사보타주와 시위 기록을 시기별로 지도에 나타내어, 독소전쟁 개전 이후 레지스탕스 활동의 양상이 달라지는 과정을 공산주의 세력의 영향과 함께 검토하였다.</div>
+</a>
+<div class="links"><a href="interactive/park-minhyeong-jeong-jiwon-gis.html" target="_blank" rel="noopener">지도 보기</a></div>
+</div>
+
+<div class="work">
+<a class="card" href="works/sim-juhyeong.pdf">
+  <div class="thumb"><img src="thumbs/sim-juhyeong.jpg" alt="대한민국 기업인 가계도 분석"></div>
+  <div class="t">대한민국 기업인 가계도 분석</div>
+  <div class="n">심주형</div>
+  <div class="d">공시대상기업집단 동일인과 그 가족 242명의 혈연·혼인 관계를 그래프 데이터베이스로 구축하고, 두 인물 사이의 촌수를 계산하는 프로그램을 만들었다.</div>
+</a>
+</div>
+
+<div class="work">
+<a class="card" href="works/lee-yeonghan.pdf">
+  <div class="thumb"><img src="thumbs/lee-yeonghan.jpg" alt="연대기를 넘어서"></div>
+  <div class="t">연대기를 넘어서</div>
+  <div class="n">이영한</div>
+  <div class="d">『6·25전쟁 주요전투 1·2』의 전투·작전 308건을 노드 858개와 관계 1,408개의 그래프로 구조화하고 좌표를 부여하여, 전쟁의 지휘 관계망과 전선 이동을 함께 살펴보았다.</div>
+</a>
+<div class="links"><a href="https://gks2287.github.io/korean-war-frontline-map/" target="_blank" rel="noopener">작품 사이트 열기</a></div>
+</div>
+
+<div class="work">
+<a class="card" href="works/lee-huisu.pdf">
+  <div class="thumb"><img src="thumbs/lee-huisu.jpg" alt="유배의 궤적: 조선전기 양반관료 유배 관계망 분석"></div>
+  <div class="t">유배의 궤적: 조선전기 양반관료 유배 관계망 분석</div>
+  <div class="n">이희수</div>
+  <div class="d">조선 전기 양반관료 64명의 유배 74건을 인물·장소·원인·이동 등으로 나누어 그래프 데이터베이스로 구축하고, 유배지의 분포와 이배·복관 양상을 분석하였다.</div>
+</a>
+<div class="links"><a href="interactive/lee-huisu-gis.html" target="_blank" rel="noopener">지도 보기</a></div>
+</div>
+
+<div class="work">
+<a class="card" href="works/jeong-uhyeong.pdf">
+  <div class="thumb"><img src="thumbs/jeong-uhyeong.jpg" alt="『원사(元史)』 고려열전 텍스트 인코딩"></div>
+  <div class="t">『원사(元史)』 고려열전 텍스트 인코딩</div>
+  <div class="n">정우형</div>
+  <div class="d">『원사』 고려열전의 원문과 국역을 기사 단위로 나란히 놓고 인명 1,073건, 국명·지명 531건, 날짜 323건을 TEI로 인코딩하여 뷰어에서 읽을 수 있게 하였다.</div>
+</a>
+<div class="links"><a href="interactive/jeong-uhyeong-tei.html" target="_blank" rel="noopener">TEI 보기</a></div>
+</div>
+
+<div class="work">
+<a class="card" href="works/ju-seokjun.pdf">
+  <div class="thumb"><img src="thumbs/ju-seokjun.jpg" alt="『천하국가』의 역사적 집단·국가 명칭 변화 분석"></div>
+  <div class="t">『천하국가』의 역사적 집단·국가 명칭 변화 분석</div>
+  <div class="n">주석준</div>
+  <div class="d">『천하국가』의 관련 발췌문 25쪽을 TEI로 구조화하고 노드 832개와 관계 1,603개의 그래프로 연결하여, 거란·여진 등 집단과 국가의 명칭 변화를 구분하여 나타냈다.</div>
+</a>
+</div>
+
+</div>
+
+<div class="bottomnav"><a class="back" href="../../">← 수업 목록으로 돌아가기</a><a class="back" href="https://github.com/littlekg87/Lecture_Archive">GitHub 저장소</a></div>
+
+<footer>
+게시된 자료는 모두 제작 학생에게 공개 동의를 받은 것이며, <b>저작권은 각 자료를 제작한 학생에게 있습니다.</b>
+여러 명이 함께 수행한 프로젝트는 공동저작물이며, 이용에는 참여자 전원의 동의가 필요합니다.
+포스터에 포함된 배경 지도·도표·서식 등 학생이 직접 제작하지 않은 부분의 권리는 각 원 권리자에게 있습니다.<br>
+이 자료는 열람과 감상을 위해서만 공개합니다. 복제·배포·변형·2차 사용을 원하시는 경우 아래로 문의해 주십시오.
+포스터에 인쇄된 학번과 소속은 원본 그대로 보이며, 개인 연락처는 가려서 게시합니다.<br>
+문의 · 게시 중단 요청: <a href="https://github.com/littlekg87/Lecture_Archive/issues">GitHub Issues</a> 또는 littlekg87 [at] gmail.com ·
+<a href="https://github.com/littlekg87/Lecture_Archive/blob/main/LICENSE">이용 조건</a><br>
+저장소: <a href="https://github.com/littlekg87/Lecture_Archive">github.com/littlekg87/Lecture_Archive</a> · 운영자: <a href="https://github.com/littlekg87">github.com/littlekg87</a><br>
+이 저장소는 개인이 운영하는 교육 기록이며, 소속 기관의 공식 자료가 아닙니다.
+</footer>
+
+</div>
+
+<div id="lb" role="dialog" aria-modal="true" aria-label="작품 크게 보기">
+  <div class="bar">
+    <span class="cap" id="lbcap"></span>
+    <a id="lbraw" href="#" target="_blank" rel="noopener">PDF 열기</a>
+    <button type="button" id="lbz">확대</button>
+    <button type="button" id="lbx">닫기 ✕</button>
+  </div>
+  <div id="lbpage"><canvas id="lbcv"></canvas><p id="lbmsg"></p></div>
+</div>
+<script type="module">
+import * as pdfjs from '../../assets/pdfjs/pdf.min.mjs';
+const B=new URL('../../assets/pdfjs/',location.href).href;
+pdfjs.GlobalWorkerOptions.workerSrc=B+'pdf.worker.min.mjs';
+const $=i=>document.getElementById(i),lb=$('lb'),cv=$('lbcv'),box=$('lbpage'),msg=$('lbmsg');
+let page,zoom=false,seq=0,task;
+async function draw(){const n=++seq;if(task)task.cancel();const v=page.getViewport({scale:1});
+ const fit=Math.min(box.clientWidth/v.width,box.clientHeight/v.height)*.98;
+ const css=zoom?Math.max(1100,box.clientWidth*1.5)/v.width:fit;
+ let px=css*(devicePixelRatio||1);px=Math.min(px,Math.sqrt(16e6/(v.width*v.height)));
+ const vp=page.getViewport({scale:px});cv.width=vp.width;cv.height=vp.height;
+ cv.style.width=v.width*css+'px';cv.style.height=v.height*css+'px';
+ task=page.render({canvas:cv,viewport:vp});try{await task.promise}catch(e){if(e.name!=='RenderingCancelledException')throw e;return}
+ if(n===seq)document.body.dataset.drawn=n}
+function close(){lb.classList.remove('on');document.body.style.overflow='';seq++}
+document.querySelectorAll('a.card').forEach(a=>a.addEventListener('click',async e=>{e.preventDefault();
+ $('lbcap').textContent=a.querySelector('img').alt+' — '+a.querySelector('.n').textContent;$('lbraw').href=a.href;
+ zoom=false;$('lbz').textContent='확대';cv.width=0;msg.textContent='불러오는 중…';lb.classList.add('on');document.body.style.overflow='hidden';
+ try{const d=await pdfjs.getDocument({url:a.href,cMapUrl:B+'cmaps/',cMapPacked:true,standardFontDataUrl:B+'standard_fonts/',wasmUrl:B+'wasm/'}).promise;page=await d.getPage(1);msg.textContent='';await draw()}
+ catch(err){console.error(err);msg.textContent='미리보기를 열지 못했습니다. 위의 PDF 열기를 눌러 주세요.'}}));
+$('lbz').onclick=()=>{zoom=!zoom;$('lbz').textContent=zoom?'전체 보기':'확대';draw()};
+$('lbx').onclick=close;document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+</script>
+
+</body>
+</html>

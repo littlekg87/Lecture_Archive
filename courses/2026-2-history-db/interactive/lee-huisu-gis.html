@@ -1,0 +1,602 @@
+
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8"/>
+        <title>kepler.gl embedded map</title>
+
+        <!--Uber Font-->
+        <link rel="stylesheet" href="https://d1a3f4spazzrp4.cloudfront.net/kepler.gl/uber-fonts/4.0.0/superfine.css">
+
+        <!--Kepler css-->
+        <link href="https://unpkg.com/kepler.gl@3.3.0-alpha.38/umd/keplergl.min.css" rel="stylesheet">
+
+        <!--MapBox css-->
+        <link href="https://api.tiles.mapbox.com/mapbox-gl-js/v1.1.1/mapbox-gl.css" rel="stylesheet">
+        <link href="https://unpkg.com/maplibre-gl@^3/dist/maplibre-gl.css" rel="stylesheet">
+
+        <!-— facebook open graph tags -->
+        <meta property="og:url" content="http://kepler.gl/" />
+        <meta property="og:title" content="Large-scale WebGL-powered Geospatial Data Visualization Tool" />
+        <meta property="og:description" content="Kepler.gl is a powerful web-based geospatial data analysis tool. Built on a high performance rendering engine and designed for large-scale data sets." />
+        <meta property="og:site_name" content="kepler.gl" />
+        <meta property="og:image" content="https://d1a3f4spazzrp4.cloudfront.net/kepler.gl/kepler.gl-meta-tag.png" />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content="800" />
+        <meta property="og:image:height" content="800" />
+
+        <!-— twitter card tags -->
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:site" content="@openjsf">
+        <meta name="twitter:creator" content="@openjsf">
+        <meta name="twitter:title" content="Large-scale WebGL-powered Geospatial Data Visualization Tool">
+        <meta name="twitter:description" content="Kepler.gl is a powerful web-based geospatial data analysis tool. Built on a high performance rendering engine and designed for large-scale data sets.">
+        <meta name="twitter:image" content="https://d1a3f4spazzrp4.cloudfront.net/kepler.gl/kepler.gl-meta-tag.png" />
+
+        <!--
+          Load React/Redux and the other UMD peer dependencies as ES modules.
+          React >= 19 no longer ships UMD builds, so we pull everything from an
+          ESM CDN (esm.sh) and re-expose them on window as the globals that the
+          kepler.gl UMD bundle (and the inline scripts below) expect.
+
+          IMPORTANT: this file must keep working as a standalone file, i.e. opened
+          directly from disk via the file:// protocol. Native ES module scripts
+          are always fetched with CORS semantics and a file:// document has an
+          opaque (null) origin, so the browser refuses to load native modules or
+          import maps locally. To keep the standalone-file behaviour we run
+          es-module-shims in "shim mode" (importmap-shim / module-shim tags): it
+          is a classic script (loads fine from file://) that resolves the import
+          map and executes the modules as blob: URLs, sidestepping that
+          restriction. The import map pins a single React instance and uses
+          external= so react-redux / styled-components reuse it (otherwise React
+          hooks break).
+        -->
+        <script>
+          // Trigger es-module-shims "shim mode" so it always parses the
+          // importmap-shim / module-shim tags below instead of deferring to the
+          // native loader (which fails under file://).
+          window.esmsInitOptions = {shimMode: true};
+        </script>
+        <script>
+          // Replace the loading overlay with an error message.
+          // Safe to call at any time — once React has mounted and removed
+          // #kepler-load-screen this becomes a no-op.
+          window._keplerShowLoadError = function(msg) {
+            var loadScreen = document.getElementById('kepler-load-screen');
+            if (!loadScreen) return;
+            var spinner = loadScreen.querySelector('.kepler-spinner');
+            var label = loadScreen.querySelector('.kepler-load-label');
+            if (spinner) spinner.style.display = 'none';
+            if (label) label.style.display = 'none';
+            var errEl = document.createElement('div');
+            errEl.className = 'kepler-load-error';
+            errEl.textContent = msg || 'Failed to load the map. Check your internet connection and reload the page.';
+            loadScreen.appendChild(errEl);
+          };
+          // Catch unhandled promise rejections (e.g. ES module imports failing
+          // inside the module-shim script before loadScript is ever called).
+          window.addEventListener('unhandledrejection', function(event) {
+            console.error('kepler.gl: unhandled rejection during map load', event.reason);
+            window._keplerShowLoadError('Failed to load the map. Check your internet connection and reload the page.');
+          });
+        </script>
+        <script src="https://unpkg.com/es-module-shims@2.8.1/dist/es-module-shims.js" crossorigin="anonymous"></script>
+        
+        <script type="importmap-shim">
+          {
+            "imports": {
+              "react": "https://esm.sh/react@19.1.0",
+              "react/jsx-runtime": "https://esm.sh/react@19.1.0/jsx-runtime",
+              "react-dom": "https://esm.sh/react-dom@19.1.0?external=react",
+              "react-dom/client": "https://esm.sh/react-dom@19.1.0/client?external=react",
+              "redux": "https://esm.sh/redux@5.0.1",
+              "react-redux": "https://esm.sh/react-redux@9.3.0?external=react,react-dom,redux",
+              "styled-components": "https://esm.sh/styled-components@6.1.19?external=react,react-dom"
+            }
+          }
+        </script>
+
+        <!--
+          Expose the ES modules as globals for the UMD kepler.gl bundle, then load
+          the kepler.gl UMD script and the app bootstrap script only after those
+          globals are available. The kepler.gl UMD bundle is a classic script
+          (which loads fine from file://), so it is injected dynamically here once
+          the globals are in place to guarantee the correct ordering.
+        -->
+        <script type="module-shim">
+          import * as React from 'react';
+          import * as ReactDOM from 'react-dom';
+          import * as ReactDOMClient from 'react-dom/client';
+          import * as Redux from 'redux';
+          import * as ReactRedux from 'react-redux';
+          import * as StyledComponents from 'styled-components';
+
+          // esm.sh namespaces expose the module's default export under .default.
+          // Normalize so the globals match the shape the React 18 UMD builds had:
+          // - React / Redux / ReactRedux keep their full namespace (named exports).
+          // - ReactDOM merges the classic + client entry so both createPortal and
+          //   createRoot are available (createRoot moved to react-dom/client in v19).
+          // - styled-components' global must be the callable default (styled) with
+          //   its named exports (ThemeProvider, withTheme, css, keyframes, ...)
+          //   attached, since the kepler.gl bundle relies on both.
+          window.React = React.default || React;
+          window.ReactDOM = Object.assign({}, ReactDOM.default || ReactDOM, ReactDOMClient);
+          window.Redux = Redux.default || Redux;
+          window.ReactRedux = ReactRedux.default || ReactRedux;
+          window.styled = Object.assign(StyledComponents.default, StyledComponents);
+
+          function loadScript(src) {
+            return new Promise(function(resolve, reject) {
+              var script = document.createElement('script');
+              script.src = src;
+              script.crossOrigin = 'anonymous';
+              script.onload = resolve;
+              script.onerror = reject;
+              document.head.appendChild(script);
+            });
+          }
+
+          // Load the kepler.gl UMD bundle after the globals are in place, then run
+          // the app bootstrap scripts (marked as type="text/kepler-bootstrap").
+          loadScript("https://unpkg.com/kepler.gl@3.3.0-alpha.38/umd/keplergl.min.js")
+            .then(function() {
+              var bootstraps = document.querySelectorAll('script[type="text/kepler-bootstrap"]');
+              bootstraps.forEach(function(node) {
+                var script = document.createElement('script');
+                script.text = node.textContent;
+                document.body.appendChild(script);
+              });
+            })
+            .catch(function(error) {
+              console.error('kepler.gl: failed to load UMD bundle', error);
+              window._keplerShowLoadError('Failed to load the map bundle. Check your internet connection and reload the page.');
+            });
+        </script>
+        <style type="text/css">
+          body {margin: 0; padding: 0; overflow: hidden;}
+          #app {position: fixed; inset: 0;}
+          #kepler-load-screen {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: #29323c;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            z-index: 9999;
+            font-family: ff-clan-web-pro, 'Helvetica Neue', Helvetica, sans-serif;
+            color: #a0a7b4;
+          }
+          #kepler-load-screen .kepler-spinner {
+            width: 48px; height: 48px;
+            border: 4px solid rgba(255,255,255,0.08);
+            border-top-color: #1fbad6;
+            border-radius: 50%;
+            animation: kepler-spin 0.8s linear infinite;
+          }
+          #kepler-load-screen .kepler-load-label {
+            font-size: 13px;
+            letter-spacing: 0.5px;
+          }
+          #kepler-load-screen .kepler-load-error {
+            font-size: 13px;
+            color: #f05e45;
+            max-width: 360px;
+            text-align: center;
+            line-height: 1.5;
+          }
+          @keyframes kepler-spin { to { transform: rotate(360deg); } }
+        </style>
+
+        <!--MapBox token-->
+        <!--
+          SECURITY NOTE: Your Mapbox access token is embedded below in plain text.
+          Anyone with access to this HTML file can see and use this token.
+          Consider using a scoped token with URL restrictions to limit misuse.
+          See: https://docs.mapbox.com/accounts/guides/tokens/#url-restrictions
+        -->
+        <script>
+          /**
+           * Provide your MapBox Token
+           **/
+          window.MAPBOX_TOKEN = "";
+          window.WARNING_MESSAGE = 'No Mapbox token provided. Mapbox basemaps will not be available. To enable them, edit this file and set MAPBOX_TOKEN to your Mapbox access key.';
+        </script>
+      </head>
+      <body>
+        <!-- We will put our React component inside this div. -->
+        <div id="app">
+          <div id="kepler-load-screen">
+            <div class="kepler-spinner"></div>
+            <div class="kepler-load-label">Loading map…</div>
+          </div>
+        </div>
+
+        <!--
+          Load our React component. This script is not executed inline: it is run
+          by the module shim in <head> once the kepler.gl UMD bundle (and its
+          global peer dependencies) have finished loading.
+        -->
+        <script type="text/kepler-bootstrap">
+          /* Validate Mapbox Token */
+          if ((MAPBOX_TOKEN || '') === '' || MAPBOX_TOKEN === 'PROVIDE_MAPBOX_TOKEN') {
+            console.warn('[kepler.gl]', WARNING_MESSAGE);
+          }
+
+          const branding = {"appName":"kepler.gl","appWebsite":"http://kepler.gl/","appIcon":null,"appNameColor":"#1FBAD6"};
+
+          /** STORE **/
+          // Pre-seed styleType so the correct basemap fetch starts on the very
+          // first render, avoiding a flash of the default dark basemap.
+          // options.config has the versioned envelope shape: { version, config: { mapStyle, ... } }
+          const savedStyleType = "dark-matter";
+
+          const reducers = (function createReducers(redux, keplerGl, styleType) {
+            return redux.combineReducers({
+              // mount keplerGl reducer
+              keplerGl: keplerGl.keplerGlReducer.initialState({
+                uiState: {
+                  readOnly: false,
+                  currentModal: null,
+                  exportMap: Object.assign({}, keplerGl.INITIAL_UI_STATE.exportMap, branding)
+                },
+                ...(styleType ? {mapStyle: {styleType}} : {})
+              })
+            });
+          }(Redux, KeplerGl, savedStyleType));
+
+          const middleWares = (function createMiddlewares(keplerGl) {
+            // The mount-time style load can share the request started by addDataToMap.
+            // Give the basemap time to recover even when preparing the saved map took a while.
+            let styleToRetry = savedStyleType || keplerGl.DEFAULT_BASE_MAP_STYLE;
+            let retryScheduled = false;
+            const retryInitialBasemap = ({dispatch, getState}) => next => action => {
+              const result = next(action);
+              if (!styleToRetry) return result;
+
+              const mapStyle = getState().keplerGl.map?.mapStyle;
+              if (mapStyle?.styleType !== styleToRetry || mapStyle.mapStyles[styleToRetry]?.style) {
+                styleToRetry = null;
+              } else if (
+                !retryScheduled &&
+                action.type === keplerGl.ActionTypes.LOAD_MAP_STYLE_ERR &&
+                keplerGl.unwrap(action).payload.ids.includes(styleToRetry)
+              ) {
+                retryScheduled = true;
+                window.setTimeout(() => {
+                  // A different selection or a successful load clears styleToRetry above.
+                  const id = styleToRetry;
+                  styleToRetry = null;
+                  if (id && !getState().keplerGl.map.mapStyle.isLoading[id]) {
+                    dispatch(keplerGl.mapStyleChange(id));
+                  }
+                }, 500);
+              }
+              return result;
+            };
+            return keplerGl.enhanceReduxMiddleware([retryInitialBasemap]);
+          }(KeplerGl));
+
+          const enhancers = (function craeteEnhancers(redux, middles) {
+            return redux.applyMiddleware(...middles);
+          }(Redux, middleWares));
+
+          const store = (function createStore(redux, enhancers) {
+            return redux.createStore(
+              reducers,
+              {},
+              redux.compose(enhancers)
+            );
+          }(Redux, enhancers));
+          /** END STORE **/
+
+          /** COMPONENTS **/
+          var BrandLogo = (function createBrandLogo(react, branding) {
+            return function BrandLogo(props) {
+              var fixed = Boolean(props && props.fixed);
+              var icon = branding.appIcon
+                ? react.createElement("img", {
+                    src: branding.appIcon,
+                    alt: "",
+                    "aria-hidden": true,
+                    style: {width: "22px", height: "15px", objectFit: "contain"}
+                  })
+                : react.createElement(
+                    "svg",
+                    {width: "22px", height: "15px", viewBox: "0 0 22 15", "aria-hidden": true},
+                    react.createElement(
+                      "g",
+                      {transform: "translate(11, -3) rotate(45.000000)"},
+                      react.createElement("rect", {fill: "#535C6C", x: "0", y: "5", width: "10", height: "10"}),
+                      react.createElement("rect", {fill: "#1FBAD6", x: "5", y: "0", width: "10", height: "10"})
+                    )
+                  );
+
+              return react.createElement(
+                "div",
+                {
+                  className: fixed ? "logo-container" : "side-panel-logo",
+                  style: fixed
+                    ? {position: "fixed", zIndex: 10000, padding: "4px", display: "flex", alignItems: "center"}
+                    : {display: "flex", alignItems: "flex-start"}
+                },
+                react.createElement(
+                  "div",
+                  {style: {marginTop: fixed ? 0 : "3px"}},
+                  icon
+                ),
+                react.createElement(
+                  "div",
+                  {className: "logo__title", style: {marginLeft: "6px"}},
+                  react.createElement(
+                    "a",
+                    {
+                      className: "kepler_gl__logo logo__link",
+                      href: branding.appWebsite,
+                      target: "_blank",
+                      rel: "noopener noreferrer",
+                      style: {
+                        color: branding.appNameColor,
+                        fontFamily: "ff-clan-web-pro, 'Helvetica Neue', Helvetica, sans-serif",
+                        fontSize: "14px",
+                        fontWeight: 600,
+                        letterSpacing: "1.17px",
+                        textDecoration: "none"
+                      }
+                    },
+                    react.createElement("span", {style: {color: branding.appNameColor}}, branding.appName)
+                  ),
+                  !fixed && props && props.version
+                    ? react.createElement(
+                        "div",
+                        {
+                          className: "logo__version",
+                          style: {fontSize: "10px", color: "#a0a7b4", letterSpacing: "0.83px", lineHeight: "14px"}
+                        },
+                        props.version
+                      )
+                    : null
+                )
+              );
+            };
+          }(React, branding));
+
+          /** Custom map control factory to restore export editing and chart display. **/
+          var CustomMapControlFactory = (function createCustomMapControl(react, keplerGl) {
+            var EffectControlFactory = keplerGl.EffectControlFactory;
+            var EffectManagerFactory = keplerGl.EffectManagerFactory;
+            var AnnotationControlFactory = keplerGl.AnnotationControlFactory;
+            var AnnotationManagerFactory = keplerGl.AnnotationManagerFactory;
+            var ChartControlFactory = keplerGl.ChartControlFactory;
+            var ChartManagerFactory = keplerGl.ChartManagerFactory;
+            var MapControlFactory = keplerGl.MapControlFactory;
+
+            if (
+              !EffectControlFactory ||
+              !EffectManagerFactory ||
+              !AnnotationControlFactory ||
+              !AnnotationManagerFactory ||
+              !ChartControlFactory ||
+              !ChartManagerFactory ||
+              !MapControlFactory
+            ) {
+              console.warn('kepler.gl: Export control factories not available, skipping control injection');
+              return null;
+            }
+
+            function ExportMapControlFactory(
+              EffectControl,
+              EffectManager,
+              AnnotationControl,
+              AnnotationManager,
+              ChartControl,
+              ChartManager
+            ) {
+              var args = Array.prototype.slice.call(arguments, 6);
+              var MapControl = MapControlFactory.apply(null, args);
+              var defaultActionComponents = MapControl.defaultActionComponents || [];
+
+              var ExportMapControl = function ExportMapControl(props) {
+                var readOnly = Boolean(props.readOnly);
+                var mapControls = props.mapControls || {};
+                var charts = props.charts || [];
+                var actionComponents = defaultActionComponents.filter(function(ActionComponent) {
+                  return !readOnly || ActionComponent !== AnnotationControl;
+                });
+                if (!readOnly) {
+                  actionComponents = actionComponents.concat([ChartControl, EffectControl]);
+                }
+                var showEffects = !readOnly && Boolean(mapControls.effect && mapControls.effect.active);
+                var showAnnotations = !readOnly && Boolean(mapControls.annotation && mapControls.annotation.active);
+                var showChartPanel = !readOnly && Boolean(mapControls.chart && mapControls.chart.active);
+                var hasPinnedCharts = charts.some(function(chart) { return chart.pinned !== false; });
+                var showCharts = readOnly ? charts.length > 0 : showChartPanel || hasPinnedCharts;
+                var rightPanelVisible = showEffects || showAnnotations || showCharts;
+                return react.createElement(
+                  'div',
+                  {style: {
+                    position: 'absolute',
+                    display: 'flex',
+                    top: (props.top || 0) + 'px',
+                    right: 0,
+                    zIndex: 1,
+                    maxHeight: '100%',
+                    pointerEvents: 'none'
+                  }},
+                  react.createElement(
+                    'div',
+                    {style: {position: 'relative', pointerEvents: 'all'}},
+                    react.createElement(MapControl, Object.assign({}, props, {top: 0, actionComponents: actionComponents}))
+                  ),
+                  rightPanelVisible
+                    ? react.createElement('div', {
+                        style: {
+                          maxHeight: '100%',
+                          overflow: 'hidden',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          pointerEvents: 'all',
+                          marginTop: '10px'
+                        }
+                      },
+                      showAnnotations ? react.createElement(AnnotationManager, null) : null,
+                      showCharts ? react.createElement(ChartManager, {
+                        panelActive: showChartPanel,
+                        isExport: readOnly
+                      }) : null,
+                      showEffects ? react.createElement(EffectManager, null) : null
+                      )
+                    : null
+                );
+              };
+
+              return ExportMapControl;
+            }
+            ExportMapControlFactory.deps = [
+              EffectControlFactory,
+              EffectManagerFactory,
+              AnnotationControlFactory,
+              AnnotationManagerFactory,
+              ChartControlFactory,
+              ChartManagerFactory
+            ].concat(MapControlFactory.deps);
+
+            return [MapControlFactory, ExportMapControlFactory];
+          }(React, KeplerGl));
+
+          var CustomPanelHeaderFactory = (function createCustomPanelHeader(react, keplerGl, BrandLogo) {
+            var PanelHeaderFactory = keplerGl.PanelHeaderFactory;
+            if (!PanelHeaderFactory) {
+              console.warn('kepler.gl: Panel header factory not available, skipping branding injection');
+              return null;
+            }
+
+            function ExportPanelHeaderFactory() {
+              var PanelHeader = PanelHeaderFactory.apply(null, arguments);
+              return function ExportPanelHeader(props) {
+                return react.createElement(
+                  PanelHeader,
+                  Object.assign({}, props, {logoComponent: BrandLogo})
+                );
+              };
+            }
+            ExportPanelHeaderFactory.deps = PanelHeaderFactory.deps;
+            return [PanelHeaderFactory, ExportPanelHeaderFactory];
+          }(React, KeplerGl, BrandLogo));
+
+          var CustomFactories = [CustomMapControlFactory, CustomPanelHeaderFactory].filter(Boolean);
+          var KeplerGlComponent = CustomFactories.length
+            ? KeplerGl.injectComponents(CustomFactories)
+            : KeplerGl.KeplerGl;
+
+          var KeplerElement = (function makeKeplerElement(react, keplerGl, mapboxToken, branding, BrandLogo) {
+            // Deck can draw at the canvas's intrinsic 300 x 150 size before its first resize.
+            // Wait for each map's CSS dimensions so the browser never stretches that frame.
+            const sizedDecks = new WeakSet();
+            const deckGlProps = {
+              layerFilter: function({layer}) {
+                const deck = layer.context.deck;
+                if (!deck || sizedDecks.has(deck)) return true;
+                const canvas = deck.getCanvas();
+                if (canvas?.clientWidth === undefined) return true;
+                const {clientWidth, clientHeight} = canvas;
+                if (!clientWidth || !clientHeight) return false;
+                const fitsCanvas = (width, height) => {
+                  // Client dimensions round fractional CSS pixels, e.g. in a split view.
+                  const matches = (w, h) => w > 0 && h > 0 &&
+                    Math.abs(width - w) <= 1 && Math.abs(height - h) <= 1;
+                  if (matches(clientWidth, clientHeight)) return true;
+                  // ResizeObserver reports the content box in inline/block order.
+                  const style = canvas.ownerDocument.defaultView.getComputedStyle(canvas);
+                  const w = clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                  const h = clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+                  return matches(w, h) || (/^(vertical|sideways)-/.test(style.writingMode) && matches(h, w));
+                };
+                if (!fitsCanvas(deck.width, deck.height)) return false;
+                // Older Deck can report a ready viewport before its intrinsic buffer resizes.
+                if (canvas.width === 300 && canvas.height === 150) {
+                  const size = deck.device?.canvasContext?.getCSSSize?.();
+                  if (size && !fitsCanvas(...size)) return false;
+                }
+                sizedDecks.add(deck);
+                return true;
+              }
+            };
+            return function App(dimensions) {
+              // Remove the loading overlay after the first render is painted.
+              // useEffect fires post-commit, so this is safe under React 19's
+              // concurrent renderer — the map is visible before the overlay goes away.
+              react.useEffect(function removeLoadScreen() {
+                var loadScreen = document.getElementById('kepler-load-screen');
+                if (loadScreen) loadScreen.remove();
+              }, []);
+              return react.createElement(
+                'div',
+                {style: {position: 'absolute', left: 0, width: '100%', height: '100%'}},
+                
+                react.createElement(KeplerGlComponent, {
+                  mapboxApiAccessToken: mapboxToken,
+                  id: "map",
+                  mint: false,
+                  deckGlProps,
+                  width: dimensions.width,
+                  height: dimensions.height,
+                  appName: branding.appName,
+                  appWebsite: branding.appWebsite
+                })
+              )
+            }
+          }(React, KeplerGl, MAPBOX_TOKEN, branding, BrandLogo));
+
+          /**
+           * Customize map.
+           * In the following section you can use the store object to dispatch Kepler.gl actions
+           * to add new data and customize behavior
+           */
+          (function customize(keplerGl, store) {
+            const datasets = [{"version":"v1","data":{"id":"ov8lss","label":"GIS_Movement_Kepler용.csv","color":[143,47,191],"allData":[["MV001","권근","權近",1352,1409,15,"양반관료",1389,"공양왕","공양왕","이숭인의 무죄를 주장하고 편당 혐의를 받은 뒤, 명 예부 자문을 사적으로 열람해 이림에게 알린 일로 이배되었다.","정치적 사건, 혐의",12,"해배",1390,"복관",1,"1389-01-01 00:00:00","최초유배","개성","開城","북한 개성특별시",37.9711,126.5531,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","수창궁 좌표","우봉","牛峯","북한 황해북도 금천군 일대",38.2411,126.5647,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV002","권근","權近",1352,1409,15,"양반관료",1389,"공양왕","공양왕","이숭인의 무죄를 주장하고 편당 혐의를 받은 뒤, 명 예부 자문을 사적으로 열람해 이림에게 알린 일로 이배되었다.","정치적 사건, 혐의",12,"해배",1390,"복관",2,"1389-01-01 00:00:00","이배","우봉","牛峯","북한 황해북도 금천군 일대",38.2411,126.5647,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","영해","寧海","경상북도 영덕군 영해면",36.533,129.406,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV003","권근","權近",1352,1409,15,"양반관료",1389,"공양왕","공양왕","이숭인의 무죄를 주장하고 편당 혐의를 받은 뒤, 명 예부 자문을 사적으로 열람해 이림에게 알린 일로 이배되었다.","정치적 사건, 혐의",12,"해배",1390,"복관",3,"1390-01-01 00:00:00","이배","영해","寧海","경상북도 영덕군 영해면",36.533,129.406,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","흥해","興海","경상북도 포항시 북구 흥해읍",36.1111,129.3467,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV004","권근","權近",1352,1409,15,"양반관료",1389,"공양왕","공양왕","이숭인의 무죄를 주장하고 편당 혐의를 받은 뒤, 명 예부 자문을 사적으로 열람해 이림에게 알린 일로 이배되었다.","정치적 사건, 혐의",12,"해배",1390,"복관",4,"1390-01-01 00:00:00","이배","흥해","興海","경상북도 포항시 북구 흥해읍",36.1111,129.3467,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","김해","金海","경상남도 김해시",35.2342,128.8811,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV005","권근","權近",1352,1409,15,"양반관료",1390,"공양왕","공양왕","윤이·이초 옥사에 연루되어 청주옥에 구금된 뒤, 사면·귀환 후 익주에 다시 유배되었다.","정치적 사건, 혐의",3,"해배",1390,"복관",1,"1390-01-01 00:00:00","유배","청주","淸州","충청북도 청주시",36.6325,127.4897,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","익주","益州","전북특별자치도 익산시 일대",35.9439,126.9544,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","유배 기간 불확실"],["MV006","김맹성","金孟性",1437,1487,15,"양반관료",1478,"성종","성종","임사홍과 함께 현석규를 탄핵한 일로 역탄핵되어 고령에 유배되었다.","탄핵·정치적 비판",48,"해배",1482,"복관",1,"1478-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","고령","高靈","경상북도 고령군",35.7261,128.263,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV007","김영렬","金英烈",1370,1421,15,"양반관료",1397,"태조","태조","수군 지휘 중 업무상 실책으로 파직·옹진 유배되고 수군에 충정되었다.","업무상 과실·행정 처리",12,"해배",1398,"복관",1,"1397-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","옹진","甕津","황해남도 옹진군",37.9347,125.3619,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","수군 충정(형벌로서 수군 복무)"],["MV008","서선","徐選",1367,1433,15,"양반관료",1404,"태종","태종","구체적 발언 내용은 전하지 않으나, 설화로 여흥에 유배되었다.","언행·상소·기록 관련",12,"해배",1405,"복관",1,"1404-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","여흥","驪興","경기도 여주시",37.2986,127.6352,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV009","서선","徐選",1367,1433,15,"양반관료",1405,"태종","태종","허척의 살인 사건 처리 중 수직 소홀과 죄를 다시 청하지 않은 점으로 음죽에 유배되었다.","업무상 과실·행정 처리",36,"해배",1408,"복관",1,"1405-01-01 00:00:00","유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","음죽","陰竹","경기도 이천시 일대",37.1376,127.6033,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV010","신개","申槩",1374,1446,15,"양반관료",1427,"세종","세종","형조참의 재임 중 업무상 과실로 강음에 유배되었다.","업무상 과실·행정 처리",36,"해배",1430,"복관",1,"1427-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","강음","江陰","황해북도 금천군 일대",38.1622,126.4764,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","강음현 치소 자료가 없어 금천군 치소 좌표로 대체","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV011","안지","安止",1377,1464,15,"양반관료",1455,"단종","단종","역사 기록 관련 옥사(사필옥)로 강진에 유배되었다. 문제된 기록의 내용은 확인되지 않는다.","언행·상소·기록 관련",null,"해배",1455,"복관",1,"1455-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","강진","康津","전라남도 강진군",34.6421,126.7673,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","1455년 같은 해 해배 되었으나 개월 수는 미상"],["MV012","유방선","柳方善",1388,1443,15,"양반관료",1409,"태종","태종","부친 유기가 민무구 옥사에 관련되어 연좌로 청주에 유배되고, 이듬해 영천으로 이배되었다.","연좌",72,"해배",1415,"미복관",1,"1409-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","청주","淸州","충청북도 청주시",36.6325,127.4897,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV013","유방선","柳方善",1388,1443,15,"양반관료",1409,"태종","태종","부친 유기가 민무구 옥사에 관련되어 연좌로 청주에 유배되고, 이듬해 영천으로 이배되었다.","연좌",72,"해배",1415,"미복관",2,"1410-01-01 00:00:00","이배","청주","淸州","충청북도 청주시",36.6325,127.4897,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","영천","永川","경상북도 영천시",35.9733,128.9386,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV014","유방선","柳方善",1388,1443,15,"양반관료",1415,"태종","세종","해배 후 원주에 거주하다 참소를 당해 영천에 다시 유배되었다.","참소",144,"해배",1427,"미복관",1,"1415-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","영천","永川","경상북도 영천시",35.9733,128.9386,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV015","이목","李穆",1471,1498,15,"양반관료",1489,"연산군","연산군","국상 중 불사·수륙재 비판 상소에 참여하고 노사신·윤필상 관련 발언이 문제 되어 공주에 부처되었다.","탄핵·정치적 비판",null,"해배",null,"미복관",1,"1489-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","공주","公州","충청남도 공주시",36.4472,127.1225,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","1495년 이전 해배 되었으나 유배 기간 불확실"],["MV016","이종준","李宗準",null,1499,15,"양반관료",1498,"연산군","연산군","무오사화 때 김종직 문도와의 붕당 및 조의제문 사초 삽입 방조 혐의로 부령에 유배되었다.","무오사화",0,"사망",1499,"사망",1,"1498-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","부령","富寧","북한 함경북도 부령군",42.0606,129.7117,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","부령으로 귀양 가던 도중 서울로 압송되어 사망"],["MV017","정극인","丁克仁",1401,1481,15,"양반관료",1437,"세종","세종","절 중건에 반대하는 상소로 북도에 유배되었다.","탄핵·정치적 비판",null,"해배",null,"복관",1,"1437-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","북도","北道","북한 함경도 일대",39.9142,127.5239,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","함경도 일대를 통칭하는 말로 위치가 불확실하여 함흥의 함경감영 좌표로 대체","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","세종 대에 해배 되었으나 유배 기간 미상"],["MV018","조준","趙浚",1346,1405,15,"양반관료",1392,"태조","태조","정몽주 일파의 정치적 탄핵으로 유배되었다.","탄핵·정치적 비판",0.5,"해배",1392,"복관",1,"1392-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표",null,null,null,null,null,null,null,"심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","유배 기간 보름 남짓, 유배지 미상"],["MV019","표연말","表沿沫",1449,1498,15,"양반관료",1498,"연산군","연산군","무오사화 때 사초의 세조대 관련 난언 혐의로 경원에 유배되고 배소에서 사망하였다.","무오사화",12,"사망",1498,"사망",1,"1498-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","경원","慶源","북한 함경북도 새별군(옛 경원군)",42.6083,130.2083,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사망"],["MV020","권발","權橃",1478,1548,16,"양반관료",1547,"명종","명종","양재역벽서사건에 연루되어 유배되었으며, 배소에서 병사하였다.","양재역벽서사건",12,"사망",1548,"사망",1,"1547-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","삭주","朔州","북한 평안북도 삭주군",40.3881,125.0447,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","세조 대 소삭주 지역으로 옮긴 읍치 위치 기준","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","삭주 배소에서 병사"],["MV021","권주","權柱",1457,1505,16,"양반관료",1504,"연산군","연산군","갑자사화 때 연산군의 처분으로 유배된 뒤 사사되었다.","갑자사화",12,"사망",1505,"사망",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","평해","平海","경상북도 울진군 평해읍",36.7167,129.4,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","불확실해 하성리 일대 대략의 위치 산정","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사사"],["MV022","기준","奇遵",1492,1521,16,"양반관료",1519,"중종","중종","기묘사화에 연루되고 안처겸 옥사로 배소에서 교살되었다.","기묘사화",24,"사망",1521,"사망",1,"1519-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","아산","牙山","충청남도 아산시",36.8542,126.9533,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 교살"],["MV023","기준","奇遵",1492,1521,16,"양반관료",1519,"중종","중종","기묘사화에 연루되고 안처겸 옥사로 배소에서 교살되었다.","기묘사화",24,"사망",1521,"사망",2,"1521-01-01 00:00:00","이배","아산","牙山","충청남도 아산시",36.8542,126.9533,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","온성","穩城","북한 함경북도 온성군",42.9572,129.9933,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","조선왕조실록 기사(한국사데이터베이스)","배소에서 교살"],["MV024","김구","金絿",1488,1534,16,"양반관료",1519,"중종","중종","기묘사화로 유배되었으며 남해에서 임피로 이배되었다.","기묘사화",168,"해배",1533,"미복관",1,"1519-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","남해","南海","경상남도 남해군",34.8377,127.8924,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV025","김구","金絿",1488,1534,16,"양반관료",1519,"중종","중종","기묘사화로 유배되었으며 남해에서 임피로 이배되었다.","기묘사화",168,"해배",1533,"미복관",2,"1531-01-01 00:00:00","이배","남해","南海","경상남도 남해군",34.8377,127.8924,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","임피","臨陂","전북특별자치도 군산시 임피면",35.9865,126.8517,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","한국민족문화대백과사전 인물 항목",null],["MV026","김극성","金克成",1474,1540,16,"양반관료",1531,"중종","중종","김안로의 모함으로 유배되었다.","정치적 사건, 혐의",72,"해배",1537,"복관",1,"1531-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","흥덕","興德","전북특별자치도 고창군 흥덕면",35.5225,126.7,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV027","김난상","金鸞祥",1507,1570,16,"양반관료",1547,"명종","선조","양재역벽서사건에 연루되어 유배되고 남해에서 단양으로 이배되었다.","양재역벽서사건",240,"해배",1567,"복관",1,"1547-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","남해","南海","경상남도 남해군",34.8377,127.8924,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV028","김난상","金鸞祥",1507,1570,16,"양반관료",1547,"명종","선조","양재역벽서사건에 연루되어 유배되고 남해에서 단양으로 이배되었다.","양재역벽서사건",240,"해배",1567,"복관",2,"1565-01-01 00:00:00","이배","남해","南海","경상남도 남해군",34.8377,127.8924,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","단양","丹陽","충청북도 단양군",36.9397,128.3206,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","한국민족문화대백과사전 인물 항목",null],["MV029","김세필","金世弼",1473,1533,16,"양반관료",1504,"연산군","연산군","갑자사화로 거제에 유배되었다.","갑자사화",24,"해배",1506,"복관",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","거제","巨濟","경상남도 거제시",34.8806,128.6194,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","현종 대 이전하기 전 고현성 좌표 기준","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV030","김세필","金世弼",1473,1533,16,"양반관료",1519,"중종","중종","기묘사화로 유춘역에 다시 유배되었다.","기묘사화",36,"해배",1522,"미복관",1,"1519-01-01 00:00:00","유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","유춘역","留春驛","경기도 이천시 일대",37.1319,127.6047,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","불확실해 음죽현 남쪽 10리 지점이라는 기록을 참고하여 장호원읍 일대 대략의 위치 산정","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV031","김안로","金安老",1481,1537,16,"양반관료",1524,"중종","중종","남곤 등의 탄핵으로 풍덕에 유배되었다.","탄핵·정치적 비판",72,"해배",1530,"복관",1,"1524-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","풍덕","豐德","북한 개성특별시 개풍구역 일대",37.8492,126.5542,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","불확실해 개성부 남쪽 40리, 승천고성 북쪽 2리라는 기록을 참고하여 개성 개풍구역 풍덕리 일대 대략의 위치 산정","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV032","김안로","金安老",1481,1537,16,"양반관료",1537,"중종","중종","문정왕후 폐위 기도 혐의로 진도에 유배된 뒤 사사되었다.","정치적 사건, 혐의",null,"사망",1537,"사망",1,"1537-01-01 00:00:00","유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","진도","珍島","전라남도 진도군",34.4866,126.2675,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","세종 대 이전한 위치","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","1537년 진도 유배 후 10월 27일 사사. 유배 기간 및 배소 도착 여부 불확실"],["MV033","김정","金淨",1486,1521,16,"양반관료",1516,"중종","중종","신씨 복위 요청 상소로 보은에 유배되었다.","언행·상소·기록 관련",null,"해배",1516,"복관",1,"1516-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","보은","報恩","충청북도 보은군",36.4844,127.7153,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","1516년 같은 해 해배 되었으나 유배 기간 미상"],["MV034","김정","金淨",1486,1521,16,"양반관료",1519,"중종","중종","기묘사화와 안처겸 옥사에 연루되어 유배되고 제주에서 사사되었다.","기묘사화",24,"사망",1521,"사망",1,"1519-01-01 00:00:00","유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","금산","錦山","충청남도 금산군",36.1031,127.4889,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사사"],["MV035","김정","金淨",1486,1521,16,"양반관료",1519,"중종","중종","기묘사화와 안처겸 옥사에 연루되어 유배되고 제주에서 사사되었다.","기묘사화",24,"사망",1521,"사망",2,"1520-01-01 00:00:00","이배","금산","錦山","충청남도 금산군",36.1031,127.4889,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","진도","珍島","전라남도 진도군",34.4866,126.2675,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","세종 대 이전한 위치","조선왕조실록 개별 기사(한국사데이터베이스)","배소에서 사사"],["MV036","김정","金淨",1486,1521,16,"양반관료",1519,"중종","중종","기묘사화와 안처겸 옥사에 연루되어 유배되고 제주에서 사사되었다.","기묘사화",24,"사망",1521,"사망",3,"1520-01-01 00:00:00","이배","진도","珍島","전라남도 진도군",34.4866,126.2675,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","세종 대 이전한 위치","제주","濟州","제주특별자치도",33.5134,126.5218,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사사"],["MV037","김충갑","金忠甲",1515,1575,16,"양반관료",1546,"명종","선조","을사사화로 청주에 유배되었다.","을사사화",252,"해배",1567,"복관",1,"1546-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","청주","淸州","충청북도 청주시",36.6325,127.4897,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV038","나세찬","羅世纘",1498,1551,16,"양반관료",1536,"중종","중종","김안로의 전횡을 비판한 일로 유배되었다.","탄핵·정치적 비판",24,"해배",1538,"복관",1,"1536-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","고성","固城","경상남도 고성군",34.974,128.3204,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV039","나숙","羅淑",1501,1546,16,"양반관료",1545,"명종","명종","을사사화로 유배되고 강계에 위리안치된 뒤 사사되었다.","을사사화",12,"사망",1546,"사망",1,"1545-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","흥양","興陽","전라남도 고흥군 일대",34.6136,127.2853,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","세종 대 이전한 위치","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사사"],["MV040","나숙","羅淑",1501,1546,16,"양반관료",1545,"명종","명종","을사사화로 유배되고 강계에 위리안치된 뒤 사사되었다.","을사사화",12,"사망",1546,"사망",2,"1546-01-01 00:00:00","이배","흥양","興陽","전라남도 고흥군 일대",34.6136,127.2853,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","세종 대 이전한 위치","강계","江界","북한 자강도 강계시",40.9711,126.5875,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","한국민족문화대백과사전 인물 항목","배소에서 사사"],["MV041","나식","羅湜",1498,1546,16,"양반관료",1545,"명종","명종","을사사화로 유배되고 강계에 위리안치된 뒤 사사되었다.","을사사화",12,"사망",1546,"사망",1,"1545-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","흥양","興陽","전라남도 고흥군 일대",34.6136,127.2853,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","세종 대 이전한 위치","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사사"],["MV042","나식","羅湜",1498,1546,16,"양반관료",1545,"명종","명종","을사사화로 유배되고 강계에 위리안치된 뒤 사사되었다.","을사사화",12,"사망",1546,"사망",2,"1546-01-01 00:00:00","이배","흥양","興陽","전라남도 고흥군 일대",34.6136,127.2853,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","세종 대 이전한 위치","강계","江界","북한 자강도 강계시",40.9711,126.5875,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","한국민족문화대백과사전 인물 항목","배소에서 사사"],["MV043","노수신","盧守愼",1515,1590,16,"양반관료",1547,"명종","선조","을사사화로 순천에 유배된 뒤 양재역벽서사건으로 진도에 이배되고, 해배 후 괴산으로 양이되었다.","양재역벽서사건",240,"해배",1567,"복관",1,"1547-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","순천","順天","전라남도 순천시",34.9506,127.4875,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV044","노수신","盧守愼",1515,1590,16,"양반관료",1547,"명종","선조","을사사화로 순천에 유배된 뒤 양재역벽서사건으로 진도에 이배되고, 해배 후 괴산으로 양이되었다.","양재역벽서사건",240,"해배",1567,"복관",2,"1547-01-01 00:00:00","이배","순천","順天","전라남도 순천시",34.9506,127.4875,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","진도","珍島","전라남도 진도군",34.4866,126.2675,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","세종 대 이전한 위치","한국민족문화대백과사전 인물 항목",null],["MV045","노수신","盧守愼",1515,1590,16,"양반관료",1547,"명종","선조","을사사화로 순천에 유배된 뒤 양재역벽서사건으로 진도에 이배되고, 해배 후 괴산으로 양이되었다.","양재역벽서사건",240,"해배",1567,"복관",3,"1565-01-01 00:00:00","이배","진도","珍島","전라남도 진도군",34.4866,126.2675,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","세종 대 이전한 위치","괴산","槐山","충청북도 괴산군",36.8081,127.7847,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","한국민족문화대백과사전 인물 항목",null],["MV046","민제인","閔齊仁",1493,1549,16,"양반관료",1548,"명종","명종","소윤 비판과 관련해 유배되었으며 배소에서 사망하였다.","정치적 사건, 혐의",12,"사망",1549,"사망",1,"1548-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","공주","公州","충청남도 공주시",36.4472,127.1225,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사망"],["MV047","박상","朴祥",1474,1530,16,"양반관료",1515,"중종","중종","단경왕후 신씨의 복위를 주장한 상소로 유배되었다.","언행·상소·기록 관련",12,"해배",1516,"복관",1,"1515-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","오림역","烏林驛","전라남도 나주시",34.936,126.7615,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","역참 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV048","박은","朴誾",1479,1504,16,"양반관료",1504,"연산군","연산군","갑자사화 때 유배되었다가 사사되었다.","갑자사화",null,"사망",1504,"사망",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","동래","東萊","부산광역시 동래구",35.2045,129.0837,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","동래로 유배된 뒤 서울로 압송되어 사사, 유배기간 미상"],["MV049","박한주","朴漢柱",1459,1504,16,"양반관료",1498,"연산군","연산군","무오사화에 연루되어 유배된 뒤 갑자사화 때 처형되었다.","무오사화",72,"사망",1504,"사망",1,"1498-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","벽동","碧潼","북한 평안북도 벽동군",40.6242,125.4353,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","갑자사화 때 처형"],["MV050","박한주","朴漢柱",1459,1504,16,"양반관료",1498,"연산군","연산군","무오사화에 연루되어 유배된 뒤 갑자사화 때 처형되었다.","무오사화",72,"사망",1504,"사망",2,"1500-01-01 00:00:00","이배","벽동","碧潼","북한 평안북도 벽동군",40.6242,125.4353,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","낙안","樂安","전라남도 순천시 낙안면",34.9061,127.3358,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","한국민족문화대백과사전 인물 항목","갑자사화 때 처형"],["MV051","박훈","朴薰",1484,1540,16,"양반관료",1519,"중종","중종","기묘사화로 유배되어 성주·의주를 거쳐 안악으로 이배되었다.","기묘사화",168,"해배",1533,"미복관",1,"1519-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","성주","星州","경상북도 성주군",35.9192,128.283,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV052","박훈","朴薰",1484,1540,16,"양반관료",1519,"중종","중종","기묘사화로 유배되어 성주·의주를 거쳐 안악으로 이배되었다.","기묘사화",168,"해배",1533,"미복관",2,"1519-01-01 00:00:00","이배","성주","星州","경상북도 성주군",35.9192,128.283,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","의주","義州","북한 평안북도 의주군",40.1983,124.5311,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","역주조선왕조실록 인물사전",null],["MV053","박훈","朴薰",1484,1540,16,"양반관료",1519,"중종","중종","기묘사화로 유배되어 성주·의주를 거쳐 안악으로 이배되었다.","기묘사화",168,"해배",1533,"미복관",3,"1531-01-01 00:00:00","이배","의주","義州","북한 평안북도 의주군",40.1983,124.5311,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","안악","安岳","북한 황해남도 안악군",38.5046,125.4946,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","역주조선왕조실록 인물사전",null],["MV054","보우","普雨",1509,1565,16,"양반관료",1565,"명종","명종","유교 관료들의 배척으로 제주에 유배된 뒤 제주목사에 의해 장살되었다.","정치적 사건, 혐의",null,"사망",1565,"사망",1,"1565-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","제주","濟州","제주특별자치도",33.5134,126.5218,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 장살, 유배 기간 미상"],["MV055","송순","宋純",1493,1582,16,"양반관료",1550,"명종","명종","이기의 모함으로 서천에 유배되었다.","정치적 사건, 혐의",12,"해배",1551,"복관",1,"1550-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","서천","舒川","충청남도 서천군",36.0806,126.6936,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV056","송익필","宋翼弼",1534,1599,16,"양반관료",1589,"선조","선조","조헌의 상소에 연루되어 희천에 유배되었다.","정치적 사건, 혐의",48,"해배",1593,"미복관",1,"1589-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","희천","熙川","북한 자강도 희천시",40.1714,126.275,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV057","송인수","宋麟壽",1499,1547,16,"양반관료",1534,"중종","중종","김안로의 미움을 받아 사천에 유배되었다.","정치적 사건, 혐의",36,"해배",1537,"복관",1,"1534-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","사천","泗川","경상남도 사천시",35.0842,128.0933,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","복관 후 1547년 양재역벽서사건으로 사사"],["MV058","송희규","宋希奎",1494,1558,16,"양반관료",1547,"명종","명종","윤원형의 전횡을 비판한 일로 유배되었다.","탄핵·정치적 비판",60,"해배",1552,"미복관",1,"1547-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","고산","高山","전북특별자치도 완주군 일대",35.975,127.2084,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","사후 1565년 직첩 환급"],["MV059","신용개","申用漑",1464,1519,16,"양반관료",1504,"연산군","연산군","갑자사화로 영광에 유배되었다.","갑자사화",24,"해배",1506,"복관",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","영광","靈光","전라남도 영광군",35.2772,126.512,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV060","양사언","楊士彦",1517,1584,16,"양반관료",1582,"선조","선조","지릉 화재의 책임을 물어 해서에 유배되었으며 해배 길에 사망하였다.","업무상 과실·행정 처리",24,"해배",1584,"미복관",1,"1582-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","해서","海西","북한 황해도",38.0406,125.7147,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","황해도 일대를 통칭하는 말로 위치가 불확실하여 해주의 황해감영 좌표로 대체","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","1584년 해배되어 귀환하던 길에 사망"],["MV061","양희지","楊熙止",1430,1504,16,"양반관료",1500,"연산군","연산군","무오사화 피해자의 양이를 요청한 상소로 장기에 유배되었다.","언행·상소·기록 관련",24,"해배",1502,"복관",1,"1500-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","장기","長鬐","경상북도 포항시 남구 장기면",35.8971,129.4864,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV062","유숭조","柳崇祖",1452,1512,16,"양반관료",1504,"연산군","연산군","갑자사화로 원주에 유배되었다.","갑자사화",24,"해배",1506,"복관",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","원주","原州","강원특별자치도 원주시",37.3478,127.9506,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV063","유희춘","柳希春",1512,1577,16,"양반관료",1547,"명종","선조","양재역벽서사건에 연루되어 제주에 유배된 뒤 종성·은진으로 이배되었다.","양재역벽서사건",240,"해배",1567,"복관",1,"1547-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","제주","濟州","제주특별자치도",33.5134,126.5218,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV064","유희춘","柳希春",1512,1577,16,"양반관료",1547,"명종","선조","양재역벽서사건에 연루되어 제주에 유배된 뒤 종성·은진으로 이배되었다.","양재역벽서사건",240,"해배",1567,"복관",2,"1547-01-01 00:00:00","이배","제주","濟州","제주특별자치도",33.5134,126.5218,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","종성","鍾城","북한 함경북도 온성군 종성 일대",42.7653,129.7969,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","한국민족문화대백과사전 인물 항목",null],["MV065","유희춘","柳希春",1512,1577,16,"양반관료",1547,"명종","선조","양재역벽서사건에 연루되어 제주에 유배된 뒤 종성·은진으로 이배되었다.","양재역벽서사건",240,"해배",1567,"복관",3,"1565-01-01 00:00:00","이배","종성","鍾城","북한 함경북도 온성군 종성 일대",42.7653,129.7969,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","은진","恩津","충청남도 논산시 은진면",36.1673,127.1073,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","한국민족문화대백과사전 인물 항목",null],["MV066","이언적","李彦迪",1491,1553,16,"양반관료",1547,"명종","명종","양재역벽서사건으로 강계에 극변안치되었으며 유배 중 사망하였다.","양재역벽서사건",72,"사망",1553,"사망",1,"1547-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","강계","江界","북한 자강도 강계시",40.9711,126.5875,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사망"],["MV067","이의무","李宜茂",1449,1507,16,"양반관료",1498,"연산군","연산군","무오사화에 연루되어 어천역에 유배되었다.","무오사화",12,"해배",1499,"복관",1,"1498-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","어천역","魚川驛","북한 평안북도 영변군 일대",39.8583,126.025,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷",null,"심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV068","이제신","李濟臣",1536,1584,16,"양반관료",1583,"선조","선조","경원부 함락의 책임을 물어 인산진에 유배되었다.","업무상 과실·행정 처리",12,"사망",1584,"사망",1,"1583-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","인산진","麟山鎭","북한 평안북도 의주군 일대 ",40.0794,124.4697,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사망"],["MV069","이주","李冑",1468,1504,16,"양반관료",1498,"연산군","연산군","무오사화로 진도·제주에 유배되었고 갑자사화 때 사사되었다.","무오사화",72,"사망",1504,"사망",1,"1498-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","진도","珍島","전라남도 진도군",34.4866,126.2675,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","세종 대 이전한 위치","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사사"],["MV070","이주","李冑",1468,1504,16,"양반관료",1498,"연산군","연산군","무오사화로 진도·제주에 유배되었고 갑자사화 때 사사되었다.","무오사화",72,"사망",1504,"사망",2,"1504-01-01 00:00:00","이배","진도","珍島","전라남도 진도군",34.4866,126.2675,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","세종 대 이전한 위치","제주","濟州","제주특별자치도",33.5134,126.5218,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","조선왕조실록 개별 기사(한국사데이터베이스)","배소에서 사사"],["MV071","이준경","李浚慶",1499,1572,16,"양반관료",1504,"연산군","연산군","갑자사화 때 어린 나이에 괴산으로 유배되었다.","갑자사화",24,"해배",1506,"복관",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","괴산","槐山","충청북도 괴산군",36.8081,127.7847,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","6세 때 유배, 1506년 해배 후 성장하여 관직에 진출"],["MV072","이준경","李浚慶",1499,1572,16,"양반관료",1550,"명종","명종","이기의 모함으로 보은에 유배되었다.","정치적 사건, 혐의",12,"해배",1551,"복관",1,"1550-01-01 00:00:00","유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","보은","報恩","충청북도 보은군",36.4844,127.7153,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV073","이해","李瀣",1496,1550,16,"양반관료",1550,"명종","명종","기묘사림 신원을 주장한 구수담 일파로 지목되어 갑산에 유배되었다.","정치적 사건, 혐의",0,"사망",1550,"사망",1,"1550-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","갑산","甲山","북한 양강도 갑산군",41.0903,128.2933,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","갑산으로 귀양 가던 도중 양주에서 병사"],["MV074","이행","李荇",1478,1534,16,"양반관료",1504,"연산군","연산군","갑자사화로 거제에 유배되었다.","갑자사화",24,"해배",1506,"복관",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","거제","巨濟","경상남도 거제시",34.8806,128.6194,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","현종 대 이전하기 전 고현성 좌표 기준","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV075","이행","李荇",1478,1534,16,"양반관료",1531,"중종","중종","김안로의 전횡을 비판한 일로 함종에 유배되었다.","탄핵·정치적 비판",36,"사망",1534,"사망",1,"1531-01-01 00:00:00","유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","함종","咸從","북한 평안남도 증산군",38.9831,125.3292,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","불확실해 평안남도 증산군 함종리 일대 대략의 위치 산정","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사망"],["MV076","이현보","李賢輔",1467,1555,16,"양반관료",1504,"연산군","연산군","서연관의 비행을 탄핵한 일로 안기역에 유배되었다.","탄핵·정치적 비판",24,"해배",1506,"복관",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","안기역","安奇驛","경상북도 안동시",36.5718,128.7186,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","역참 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV077","이홍남","李洪南",1515,1572,16,"양반관료",1547,"명종","명종","양재역벽서사건에 연루되어 영월에 유배되었다.","양재역벽서사건",24,"해배",1549,"복관",1,"1547-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","영월","寧越","강원특별자치도 영월군",37.1839,128.4706,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV078","정광필","鄭光弼",1462,1538,16,"양반관료",1504,"연산군","연산군","왕의 실정을 간한 일로 아산에 유배되었다.","언행·상소·기록 관련",24,"해배",1506,"복관",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","아산","牙山","충청남도 아산시",36.8542,126.9533,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV079","정광필","鄭光弼",1462,1538,16,"양반관료",1533,"중종","중종","김안로의 탄핵으로 김해에 유배되었다.","탄핵·정치적 비판",48,"해배",1537,"복관",1,"1533-01-01 00:00:00","유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","김해","金海","경상남도 김해시",35.2342,128.8811,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV080","정철","鄭澈",1536,1593,16,"양반관료",1591,"선조","선조","광해군의 세자 책봉을 건의한 일로 유배되었으며 임진왜란으로 해배되었다.","정치적 사건, 혐의",12,"해배",1592,"복관",1,"1591-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","명천","明川","북한 함경북도 명천군",41.0813,129.3916,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV081","정철","鄭澈",1536,1593,16,"양반관료",1591,"선조","선조","광해군의 세자 책봉을 건의한 일로 유배되었으며 임진왜란으로 해배되었다.","정치적 사건, 혐의",12,"해배",1592,"복관",2,"1591-01-01 00:00:00","이배","명천","明川","북한 함경북도 명천군",41.0813,129.3916,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","진주","晉州","경상남도 진주시",35.1924,128.0819,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","담양군 정철 인물 연보 https://www2.damyang.go.kr/child/board/list.damyang?boardId=BBS_0000132&menuCd=DOM_000001503001000000&paging=ok&startPage=2",null],["MV082","정철","鄭澈",1536,1593,16,"양반관료",1591,"선조","선조","광해군의 세자 책봉을 건의한 일로 유배되었으며 임진왜란으로 해배되었다.","정치적 사건, 혐의",12,"해배",1592,"복관",3,"1591-01-01 00:00:00","이배","진주","晉州","경상남도 진주시",35.1924,128.0819,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","강계","江界","북한 자강도 강계시",40.9711,126.5875,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","담양군 정철 인물 연보 https://www2.damyang.go.kr/child/board/list.damyang?boardId=BBS_0000132&menuCd=DOM_000001503001000000&paging=ok&startPage=2",null],["MV083","정황","丁熿",1512,1560,16,"양반관료",1546,"명종","명종","을사사화로 곤양에 유배된 뒤 거제로 이배되었으며 유배 중 사망하였다.","을사사화",168,"사망",1560,"사망",1,"1546-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","곤양","昆陽","경상남도 사천시 곤양면",35.0582,127.9621,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사망"],["MV084","정황","丁熿",1512,1560,16,"양반관료",1546,"명종","명종","을사사화로 곤양에 유배된 뒤 거제로 이배되었으며 유배 중 사망하였다.","을사사화",168,"사망",1560,"사망",2,"1548-01-01 00:00:00","이배","곤양","昆陽","경상남도 사천시 곤양면",35.0582,127.9621,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","거제","巨濟","경상남도 거제시",34.8806,128.6194,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","현종 대 이전하기 전 고현성 좌표 기준","한국민족문화대백과사전 인물 항목","배소에서 사망"],["MV085","정희량","鄭希良",1469,1502,16,"양반관료",1495,"연산군","연산군","불사 일으키는 일을 반대한 일로 해주에 유배되었다.","언행·상소·기록 관련",12,"해배",1495,"복관",1,"1495-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","해주","海州","북한 황해남도 해주시",38.0406,125.7147,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV086","정희량","鄭希良",1469,1502,16,"양반관료",1498,"연산군","연산군","무오사화에 연루되어 의주·김해에 유배되었다.","무오사화",36,"해배",1501,"미복관",1,"1498-01-01 00:00:00","유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","의주","義州","북한 평안북도 의주군",40.1983,124.5311,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","직첩은 환급받았으나 대간·홍문관직에는 서용되지 못함"],["MV087","정희량","鄭希良",1469,1502,16,"양반관료",1498,"연산군","연산군","무오사화에 연루되어 의주·김해에 유배되었다.","무오사화",36,"해배",1501,"미복관",2,"1500-01-01 00:00:00","이배","의주","義州","북한 평안북도 의주군",40.1983,124.5311,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","김해","金海","경상남도 김해시",35.2342,128.8811,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","한국민족문화대백과사전 인물 항목","직첩은 환급받았으나 대간·홍문관직에는 서용되지 못함"],["MV088","조광조","趙光祖",1482,1519,16,"양반관료",1519,"중종","중종","기묘사화로 능성에 유배된 뒤 사사되었다.","기묘사화",1,"사망",1519,"사망",1,"1519-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","능성","綾城","전라남도 화순군 능주면",34.99,126.9583,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사사"],["MV089","조헌","趙憲",1544,1592,16,"양반관료",1589,"선조","선조","동인의 정치적 비판과 관련해 길주에 유배되었다.","정치적 사건, 혐의",7,"해배",1589,"미복관",1,"1589-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","길주","吉州","북한 함경북도 길주군",40.9642,129.3278,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV090","채수","蔡壽",1449,1515,16,"양반관료",1504,"연산군","연산군","갑자사화로 단성에 유배되었다.","갑자사화",24,"해배",1506,"복관",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","단성","丹城","경상남도 산청군 단성면",35.2968,127.956,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV091","최부","崔溥",1454,1504,16,"양반관료",1498,"연산군","연산군","무오사화에 연루되어 단천에 유배되었고 갑자사화 때 사사되었다.","무오사화",72,"사망",1504,"사망",1,"1498-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","단천","端川","북한 함경남도 단천시",40.4594,128.9003,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 사사"],["MV092","한충","韓忠",1486,1521,16,"양반관료",1519,"중종","중종","기묘사화와 안처겸 옥사에 연루되어 거제에서 장살되었다.","기묘사화",24,"사망",1521,"사망",1,"1519-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","거제","巨濟","경상남도 거제시",34.8806,128.6194,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","현종 대 이전하기 전 고현성 좌표 기준","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.","배소에서 장살, 유배 기간 미상"],["MV093","허봉","許篈",1551,1588,16,"양반관료",1584,"선조","선조","이이의 과실을 탄핵한 일로 종성에 유배되었다.","탄핵·정치적 비판",12,"해배",1585,"미복관",1,"1584-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","종성","鍾城","북한 함경북도 온성군 종성 일대",42.7653,129.7969,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV094","홍귀달","洪貴達",1438,1504,16,"양반관료",1504,"연산군","연산군","손녀를 궁중에 들이라는 왕명을 어겨 유배되었고, 단천으로 이송 도중 교살되었다.","언행·상소·기록 관련",0,"사망",1504,"사망",1,"1504-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","단천","端川","북한 함경남도 단천시",40.4594,128.9003,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","역주조선왕조실록 인물사전","경원으로 귀양 도중 1504년 6월 22일 단천에서 교살"],["MV095","홍섬","洪暹",1504,1585,16,"양반관료",1535,"중종","중종","김안로의 전횡을 비판한 일로 흥양에 유배되었다.","탄핵·정치적 비판",24,"해배",1537,"복관",1,"1535-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","흥양","興陽","전라남도 고흥군 일대",34.6136,127.2853,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","세종 대 이전한 위치","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV096","홍성민","洪聖民",1536,1594,16,"양반관료",1591,"선조","선조","정철의 일파로 지목되어 부령에 유배되었다.","정치적 사건, 혐의",12,"해배",1592,"복관",1,"1591-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","부령","富寧","북한 함경북도 부령군",42.0606,129.7117,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null],["MV097","홍유손","洪裕孫",1431,1529,16,"양반관료",1498,"연산군","연산군","무오사화에 연루되어 제주에 유배되었다.","무오사화",96,"해배",1506,"미복관",1,"1498-01-01 00:00:00","최초유배","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표","제주","濟州","제주특별자치도",33.5134,126.5218,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표","심재우, 조선전기 유배형과 유배생활, 국사관논총, 92, 2000, 199-222쪽.",null]],"fields":[{"name":"movement_id","type":"string","format":"","analyzerType":"STRING"},{"name":"person_name","type":"string","format":"","analyzerType":"STRING"},{"name":"person_hanja","type":"string","format":"","analyzerType":"STRING"},{"name":"birth_year","type":"integer","format":"","analyzerType":"INT"},{"name":"death_year","type":"integer","format":"","analyzerType":"INT"},{"name":"century","type":"integer","format":"","analyzerType":"INT"},{"name":"occupation","type":"string","format":"","analyzerType":"STRING"},{"name":"exile_year","type":"integer","format":"","analyzerType":"INT"},{"name":"exile_start_king","type":"string","format":"","analyzerType":"STRING"},{"name":"exile_end_king","type":"string","format":"","analyzerType":"STRING"},{"name":"reason","type":"string","format":"","analyzerType":"STRING"},{"name":"cause_type","type":"string","format":"","analyzerType":"STRING"},{"name":"duration_months","type":"real","format":"","analyzerType":"FLOAT"},{"name":"release_status","type":"string","format":"","analyzerType":"STRING"},{"name":"end_year","type":"integer","format":"","analyzerType":"INT"},{"name":"restoration_status","type":"string","format":"","analyzerType":"STRING"},{"name":"sequence","type":"integer","format":"","analyzerType":"INT"},{"name":"movement_year","type":"timestamp","format":"YYYY-M-D H:m:s","analyzerType":"DATETIME"},{"name":"movement_type","type":"string","format":"","analyzerType":"STRING"},{"name":"from_place","type":"string","format":"","analyzerType":"STRING"},{"name":"from_hanja","type":"string","format":"","analyzerType":"STRING"},{"name":"from_modern_location","type":"string","format":"","analyzerType":"STRING"},{"name":"from_lat","type":"real","format":"","analyzerType":"FLOAT"},{"name":"from_lon","type":"real","format":"","analyzerType":"FLOAT"},{"name":"from_place_source","type":"string","format":"","analyzerType":"STRING"},{"name":"from_place_note","type":"string","format":"","analyzerType":"STRING"},{"name":"to_place","type":"string","format":"","analyzerType":"STRING"},{"name":"to_hanja","type":"string","format":"","analyzerType":"STRING"},{"name":"to_modern_location","type":"string","format":"","analyzerType":"STRING"},{"name":"to_lat","type":"real","format":"","analyzerType":"FLOAT"},{"name":"to_lon","type":"real","format":"","analyzerType":"FLOAT"},{"name":"to_place_source","type":"string","format":"","analyzerType":"STRING"},{"name":"to_place_note","type":"string","format":"","analyzerType":"STRING"},{"name":"movement_source","type":"string","format":"","analyzerType":"STRING"},{"name":"exile_note","type":"string","format":"","analyzerType":"STRING"}],"type":"","metadata":{"id":"ov8lss","format":"row","label":"GIS_Movement_Kepler용.csv","size":63436},"disableDataOperation":false}},{"version":"v1","data":{"id":"-89nfk1","label":"Place.csv","color":[0,92,255],"allData":[["PL001","개성","開城","북한 개성특별시",37.9711,126.5531,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","수창궁 좌표",0],["PL002","한양","漢陽","서울특별시",37.5798,126.9768,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","경복궁 좌표",0],["PL003","우봉","牛峯","북한 황해북도 금천군 일대",38.2411,126.5647,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL004","영해","寧海","경상북도 영덕군 영해면",36.533,129.406,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL005","흥해","興海","경상북도 포항시 북구 흥해읍",36.1111,129.3467,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL006","김해","金海","경상남도 김해시",35.2342,128.8811,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",3],["PL007","익주","益州","전북특별자치도 익산시 일대",35.9439,126.9544,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL008","고령","高靈","경상북도 고령군",35.7261,128.263,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL009","옹진","甕津","황해남도 옹진군",37.9347,125.3619,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL010","여흥","驪興","경기도 여주시",37.2986,127.6352,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL011","음죽","陰竹","경기도 이천시 일대",37.1376,127.6033,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL012","강음","江陰","황해북도 금천군 일대",38.1622,126.4764,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","강음현 치소 자료가 없어 금천군 치소 좌표로 대체",1],["PL013","강진","康津","전라남도 강진군",34.6421,126.7673,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL014","청주","淸州","충청북도 청주시",36.6325,127.4897,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",2],["PL015","영천","永川","경상북도 영천시",35.9733,128.9386,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",2],["PL016","공주","公州","충청남도 공주시",36.4472,127.1225,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",2],["PL017","부령","富寧","북한 함경북도 부령군",42.0606,129.7117,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",2],["PL018","북도","北道","북한 함경도 일대",39.9142,127.5239,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","함경도 일대를 통칭하는 말로 위치가 불확실하여 함흥의 함경감영 좌표로 대체",1],["PL019","경원","慶源","북한 함경북도 새별군(옛 경원군)",42.6083,130.2083,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL020","삭주","朔州","북한 평안북도 삭주군",40.3881,125.0447,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","세조 대 소삭주 지역으로 옮긴 읍치 위치 기준",1],["PL021","평해","平海","경상북도 울진군 평해읍",36.7167,129.4,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","불확실해 하성리 일대 대략의 위치 산정",1],["PL022","아산","牙山","충청남도 아산시",36.8542,126.9533,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",2],["PL023","온성","穩城","북한 함경북도 온성군",42.9572,129.9933,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL024","남해","南海","경상남도 남해군",34.8377,127.8924,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",2],["PL025","임피","臨陂","전북특별자치도 군산시 임피면",35.9865,126.8517,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL026","흥덕","興德","전북특별자치도 고창군 흥덕면",35.5225,126.7,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL027","단양","丹陽","충청북도 단양군",36.9397,128.3206,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL028","거제","巨濟","경상남도 거제시",34.8806,128.6194,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","현종 대 이전하기 전 고현성 좌표 기준",4],["PL029","유춘역","留春驛","경기도 이천시 일대",37.1319,127.6047,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","불확실해 음죽현 남쪽 10리 지점이라는 기록을 참고하여 장호원읍 일대 대략의 위치 산정",1],["PL030","풍덕","豐德","북한 개성특별시 개풍구역 일대",37.8492,126.5542,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","불확실해 개성부 남쪽 40리, 승천고성 북쪽 2리라는 기록을 참고하여 개성 개풍구역 풍덕리 일대 대략의 위치 산정",1],["PL031","진도","珍島","전라남도 진도군",34.4866,126.2675,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","세종 대 이전한 위치",4],["PL032","보은","報恩","충청북도 보은군",36.4844,127.7153,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",2],["PL033","금산","錦山","충청남도 금산군",36.1031,127.4889,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL034","제주","濟州","제주특별자치도",33.5134,126.5218,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",5],["PL035","고성","固城","경상남도 고성군",34.974,128.3204,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL036","흥양","興陽","전라남도 고흥군 일대",34.6136,127.2853,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","세종 대 이전한 위치",3],["PL037","강계","江界","북한 자강도 강계시",40.9711,126.5875,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",4],["PL038","순천","順天","전라남도 순천시",34.9506,127.4875,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL039","괴산","槐山","충청북도 괴산군",36.8081,127.7847,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",2],["PL040","오림역","烏林驛","전라남도 나주시",34.936,126.7615,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","역참 좌표",1],["PL041","동래","東萊","부산광역시 동래구",35.2045,129.0837,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL042","벽동","碧潼","북한 평안북도 벽동군",40.6242,125.4353,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL043","낙안","樂安","전라남도 순천시 낙안면",34.9061,127.3358,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL044","성주","星州","경상북도 성주군",35.9192,128.283,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL045","의주","義州","북한 평안북도 의주군",40.1983,124.5311,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",2],["PL046","안악","安岳","북한 황해남도 안악군",38.5046,125.4946,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL047","서천","舒川","충청남도 서천군",36.0806,126.6936,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL048","희천","熙川","북한 자강도 희천시",40.1714,126.275,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL049","사천","泗川","경상남도 사천시",35.0842,128.0933,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL050","고산","高山","전북특별자치도 완주군 일대",35.975,127.2084,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL051","영광","靈光","전라남도 영광군",35.2772,126.512,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL052","해서","海西","북한 황해도",38.0406,125.7147,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","황해도 일대를 통칭하는 말로 위치가 불확실하여 해주의 황해감영 좌표로 대체",1],["PL053","장기","長鬐","경상북도 포항시 남구 장기면",35.8971,129.4864,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL054","원주","原州","강원특별자치도 원주시",37.3478,127.9506,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL055","종성","鍾城","북한 함경북도 온성군 종성 일대",42.7653,129.7969,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",2],["PL056","은진","恩津","충청남도 논산시 은진면",36.1673,127.1073,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL057","어천역","魚川驛","북한 평안북도 영변군 일대",39.8583,126.025,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷",null,1],["PL058","인산진","麟山鎭","북한 평안북도 의주군 일대 ",40.0794,124.4697,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL059","갑산","甲山","북한 양강도 갑산군",41.0903,128.2933,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL060","함종","咸從","북한 평안남도 증산군",38.9831,125.3292,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","불확실해 평안남도 증산군 함종리 일대 대략의 위치 산정",1],["PL061","안기역","安奇驛","경상북도 안동시",36.5718,128.7186,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","역참 좌표",1],["PL062","영월","寧越","강원특별자치도 영월군",37.1839,128.4706,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL063","명천","明川","북한 함경북도 명천군",41.0813,129.3916,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL064","진주","晉州","경상남도 진주시",35.1924,128.0819,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL065","곤양","昆陽","경상남도 사천시 곤양면",35.0582,127.9621,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL066","해주","海州","북한 황해남도 해주시",38.0406,125.7147,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL067","능성","綾城","전라남도 화순군 능주면",34.99,126.9583,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL068","길주","吉州","북한 함경북도 길주군",40.9642,129.3278,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",1],["PL069","단성","丹城","경상남도 산청군 단성면",35.2968,127.956,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB","읍성, 치소 대표 좌표",1],["PL070","단천","端川","북한 함경남도 단천시",40.4594,128.9003,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","읍성, 치소 대표 좌표",2],["PL071","부령","富寧","북한 함경북도 부령군",42.0622,129.7046,"한국학중앙연구원, 국사편찬위원회 역사지리정보 DB, 북한지역정보넷","불확실해 함경북도 부령군 부령읍 일대 대략의 위치 산정",1]],"fields":[{"name":"place_id","type":"string","format":"","analyzerType":"STRING"},{"name":"place_name","type":"string","format":"","analyzerType":"STRING"},{"name":"hanja_name","type":"string","format":"","analyzerType":"STRING"},{"name":"modern_location","type":"string","format":"","analyzerType":"STRING"},{"name":"lat","type":"real","format":"","analyzerType":"FLOAT"},{"name":"lon","type":"real","format":"","analyzerType":"FLOAT"},{"name":"source","type":"string","format":"","analyzerType":"STRING"},{"name":"note","type":"string","format":"","analyzerType":"STRING"},{"name":"exile_count","type":"integer","format":"","analyzerType":"INT"}],"type":"","metadata":{"id":"-89nfk1","format":"row","label":"Place.csv","size":13302},"disableDataOperation":false}}];
+            const config = {"version":"v1","config":{"visState":{"filters":[{"dataId":["ov8lss"],"id":"arb5hu0gg","name":["movement_year"],"type":"timeRange","value":[-18366134400000,-11928556800000],"plotType":{"interval":"2-year","defaultTimeFormat":"L  LTS","type":"histogram","aggregation":"average"},"animationWindow":"free","yAxis":null,"view":"side","speed":1,"enabled":true,"inverted":false},{"dataId":["ov8lss"],"id":"vnb1bm9m","name":["person_name"],"type":"multiSelect","value":[],"plotType":{"type":"histogram"},"animationWindow":"free","yAxis":null,"view":"side","speed":1,"enabled":true}],"layers":[{"id":"13wgn6y","type":"line","config":{"dataId":"ov8lss","columnMode":"points","label":"from -> to line","color":[77,193,156],"highlightColor":[252,242,26,255],"tooltipFields":["person_name","exile_year","exile_start_king","reason","release_status","restoration_status","end_year","movement_type","to_place"],"columns":{"lat0":"from_lat","lng0":"from_lon","lat1":"to_lat","lng1":"to_lon"},"isVisible":true,"visConfig":{"opacity":0.8,"thickness":2,"colorRange":{"name":"color.customPalette.custom.sequence","type":"custom","category":"Custom","colors":["#F7FCFD","#CCDDEC","#9CB3D5","#8C74B5","#852D8F","#4D004B"],"colorMap":[[2,"#F7FCFD"],[3,"#CCDDEC"],[3,"#9CB3D5"],[4,"#8C74B5"],[4,"#852D8F"],[null,"#4D004B"]]},"sizeRange":[0,10],"targetColor":null,"targetArrowEnabled":true,"targetArrowShape":"chevron","targetArrowSize":10,"sourceOpacity":1,"targetOpacity":1,"elevationScale":1},"hidden":false,"textLabel":[{"field":null,"color":[255,255,255],"size":18,"weight":400,"offset":[0,0],"anchor":"start","alignment":"center","outlineWidth":0,"outlineColor":[255,0,0,255],"background":false,"backgroundColor":[0,0,200,255],"collisionEnabled":false}]},"visualChannels":{"colorField":{"name":"sequence","type":"integer"},"colorScale":"custom","sizeField":null,"sizeScale":"linear"}},{"id":"1vo1qy","type":"point","config":{"dataId":"-89nfk1","columnMode":"points","label":"Place","color":[119,110,87],"highlightColor":[252,242,26,255],"columns":{"lat":"lat","lng":"lon"},"isVisible":true,"visConfig":{"drawOrderEnabled":false,"drawOrderField":"","pulseTrigger":"continuous","pulseTimeField":"","pulseDurationMs":1000,"glowEnabled":false,"glowExtent":2,"glowStrength":0.5,"pulseEnabled":false,"pulseMode":"pulse","pulseSpeed":1,"pulseExpansion":2,"radius":10,"fixedRadius":false,"opacity":0.8,"outline":false,"thickness":2,"strokeColor":null,"colorRange":{"name":"Global Warming","type":"sequential","category":"Uber","colors":["#4C0035","#880030","#B72F15","#D6610A","#EF9100","#FFC300"]},"strokeColorRange":{"name":"Global Warming","type":"sequential","category":"Uber","colors":["#4C0035","#880030","#B72F15","#D6610A","#EF9100","#FFC300"]},"radiusRange":[0,50],"filled":true,"billboard":false,"allowHover":true,"showNeighborOnHover":false,"showHighlightColor":true},"hidden":false,"textLabel":[{"field":null,"color":[255,255,255],"size":18,"weight":400,"offset":[0,0],"anchor":"start","alignment":"center","outlineWidth":0,"outlineColor":[255,0,0,255],"background":false,"backgroundColor":[0,0,200,255],"collisionEnabled":false}]},"visualChannels":{"colorField":{"name":"exile_count","type":"integer"},"colorScale":"quantile","strokeColorField":null,"strokeColorScale":"quantile","sizeField":{"name":"exile_count","type":"integer"},"sizeScale":"sqrt"}}],"effects":[],"annotations":[],"interactionConfig":{"tooltip":{"fieldsToShow":{"ov8lss":[{"name":"movement_id","format":null},{"name":"person_name","format":null},{"name":"person_hanja","format":null},{"name":"birth_year","format":null},{"name":"death_year","format":null}],"-89nfk1":[{"name":"place_id","format":null},{"name":"place_name","format":null},{"name":"hanja_name","format":null},{"name":"modern_location","format":null},{"name":"source","format":null}]},"timezone":null,"compareMode":false,"compareType":"absolute","enabled":true},"legend":{"hideInvisibleLayers":false,"highlightRanges":false,"fadeOtherLayers":false,"enabled":false},"brush":{"size":2.5,"enabled":false},"geocoder":{"limitSearch":false,"color":[255,0,0],"enabled":false},"coordinate":{"enabled":false},"annotation":{"enabled":false},"zoomOpacity":{"controllers":[],"enabled":false}},"layerBlending":"normal","overlayBlending":"normal","splitMaps":[],"animationConfig":{"currentTime":null,"speed":1,"timeFormat":null,"timezone":null},"editor":{"features":[],"visible":true},"layerOrder":["13wgn6y","1vo1qy"],"groupBys":[],"joins":[]},"mapState":{"bearing":0,"dragRotate":false,"latitude":38.05210925889002,"longitude":126.42427559623275,"pitch":0,"zoom":5.555235906600945,"isSplit":false,"isViewportSynced":true,"isZoomLocked":false,"splitMapViewports":[],"maxPitch":60,"mapSplitMode":"SINGLE_MAP","swipeComparePercentage":50,"mapViewMode":"MODE_2D","globe":{"enabled":false,"config":{"atmosphere":true,"hugeHalo":true,"hugeHaloRadius":3.5,"hugeHaloOpacity":0.2,"azimuth":false,"azimuthAngle":45,"terminator":true,"terminatorOpacity":0.35,"basemap":true,"labels":false,"labelsColor":[114.75,114.75,114.75],"adminLines":true,"adminLinesColor":[40,63,93],"water":true,"waterColor":[17,35,48],"surface":true,"surfaceColor":[9,16,29],"backgroundColor":[4,9,17],"stars":true}}},"mapStyle":{"styleType":"dark-matter","topLayerGroups":{},"visibleLayerGroups":{"label":true,"road":true,"border":false,"building":true,"water":true,"land":true,"3d building":false},"threeDBuildingColor":[15.035172933000911,15.035172933000911,15.035172933000911],"backgroundColor":[0,0,0],"mapStyles":{}},"uiState":{"mapControls":{"mapLegend":{"active":false},"chart":{"active":false},"cameraBookmarks":{"show":false,"settings":{"position":{"x":60,"y":20,"anchorX":"right","anchorY":"top"},"contentHeight":-1}},"mapInfo":{"active":true,"show":true}},"locale":"en","theme":"dark"}}};
+            const info = null;
+
+            const loadedData = keplerGl.KeplerGlSchema.load(
+              datasets,
+              config
+            );
+
+            // Register before loading data so the first render sees the saved camera.
+            // The component reuses this entry with mint: false.
+            store.dispatch(keplerGl.registerEntry({id: "map", mapboxApiAccessToken: MAPBOX_TOKEN}));
+            store.dispatch(
+              keplerGl.addDataToMap({
+                datasets: loadedData.datasets,
+                config: loadedData.config,
+                info,
+                options: {centerMap: false}
+              })
+            );
+          }(KeplerGl, store));
+
+          /** Render at the size of the laid-out viewport, including on first mount. **/
+          (function mountMap() {
+            const container = document.getElementById('app');
+            const root = ReactDOM.createRoot(container);
+            let width, height;
+            function renderMap() {
+              if (width === container.clientWidth && height === container.clientHeight) return;
+              width = container.clientWidth;
+              height = container.clientHeight;
+              root.render(React.createElement(
+                ReactRedux.Provider,
+                {store},
+                React.createElement(KeplerElement, {width, height})
+              ));
+            }
+            renderMap();
+            new ResizeObserver(renderMap).observe(container);
+          }());
+        </script>
+      </body>
+    </html>
+  
