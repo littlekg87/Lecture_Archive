@@ -1,0 +1,1680 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TEI 뷰어 — 역사DB의 이해와 활용</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700;900&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+ /* 9주차 슬라이드와 같은 색 */
+ --brand:#002BFF; --brand-bg:#EFF2FF; --brand-bg-2:#E2E8FF; --brand-line:#A9BAFF;
+ --paper:#F4F5F7; --bg-sunk:#E8EAEE; --bg-2:#FFFFFF;
+ --line-faint:#E5E7EB; --line:#D3D6DC; --line-strong:#ADB1B9;
+ --ink:#0E0F11; --ink-70:#42454A; --ink-55:#585C62; --ink-45:#6B6F76; --ink-30:#8B8F96;
+ --per:#B0361F; --per-bg:#FBEAE6; --pla:#1B6E8C; --pla-bg:#E4F1F6; --org:#6A3FA0; --org-bg:#F0EAF8; --tim:#8A6212; --tim-bg:#FAF0DC;
+ --bad:#B0361F; --bad-bg:#FBEAE6; --good:#2B6B45; --good-bg:#E7F2EB;
+ --serif:"Noto Serif KR","Noto Serif CJK KR",serif;
+ --sans:"Noto Sans KR","Noto Sans CJK KR",sans-serif;
+ --mono:Consolas,Menlo,"D2Coding",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);min-height:100vh}
+button{font-family:var(--sans)}
+
+/* 머리 띠 */
+.top{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1.5px solid var(--ink)}
+.top-in{max-width:1180px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top h1{font-family:var(--serif);font-size:22px;font-weight:900;letter-spacing:-.02em}
+.top h1 span{color:var(--brand)}
+.top .sub{font-size:12px;color:var(--ink-45);letter-spacing:.04em}
+.top .sp{flex:1}
+.btn{font-size:13px;font-weight:800;padding:8px 14px;border:1px solid var(--line);background:var(--bg-2);color:var(--ink-70);cursor:pointer}
+.btn:hover{border-color:var(--brand);color:var(--brand)}
+.btn.main{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.main:hover{color:#fff;opacity:.9}
+.fname{font-family:var(--mono);font-size:12.5px;color:var(--brand)}
+
+.wrap{max-width:1180px;margin:0 auto;padding:22px 20px 60px}
+
+/* 처음 화면 */
+.drop{border:2px dashed var(--line-strong);background:var(--bg-2);padding:56px 24px;text-align:center}
+.drop h2{font-family:var(--serif);font-size:26px;font-weight:900;margin-bottom:12px}
+.drop p{font-size:14.5px;line-height:1.75;color:var(--ink-55);word-break:keep-all}
+.drop .btns{margin-top:20px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.drop .safe{margin-top:18px;font-size:12.5px;color:var(--ink-45)}
+body.dragging .drop,body.dragging .doc{outline:3px solid var(--brand);outline-offset:4px}
+.dropmask{position:fixed;inset:0;z-index:40;background:rgba(0,43,255,.08);display:none;align-items:center;justify-content:center;
+  font-family:var(--serif);font-size:28px;font-weight:900;color:var(--brand);pointer-events:none}
+body.dragging .dropmask{display:flex}
+
+/* 오류 */
+.err{border:1px solid #E4B3A8;border-left:4px solid var(--bad);background:#FFF8F6;padding:18px 22px;margin-bottom:18px}
+.err h3{font-size:16px;color:var(--bad);margin-bottom:8px}
+.err p{font-size:14px;line-height:1.7;color:var(--ink-70);word-break:keep-all}
+.err pre{margin-top:10px;background:var(--bg-2);border:1px solid var(--line);padding:10px 12px;font:12.5px/1.6 var(--mono);white-space:pre-wrap;word-break:break-all}
+.err pre b{background:var(--bad-bg);color:var(--bad)}
+.err .raw{margin-top:8px;font-family:var(--mono);font-size:11.5px;color:var(--ink-45)}
+
+/* 문서 화면 */
+.doc{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+@media (max-width:860px){.doc{grid-template-columns:1fr}}
+.head{border:1px solid var(--line);border-top:3px solid var(--brand);background:var(--bg-2);padding:16px 20px;margin-bottom:14px}
+.head .k{font-size:10.5px;font-weight:800;letter-spacing:.16em;color:var(--brand);margin-bottom:6px}
+.head h2{font-family:var(--serif);font-size:22px;font-weight:900;line-height:1.35;margin-bottom:8px;word-break:keep-all}
+.head dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;line-height:1.6}
+.head dt{color:var(--ink-45);font-weight:700;white-space:nowrap}
+.head dd{color:var(--ink-70);word-break:keep-all}
+.head dd.none{color:var(--bad);font-weight:700}
+
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.bar .lab{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--ink-45);margin-right:4px}
+.tg{font-size:12.5px;font-weight:800;padding:5px 11px;border:1px solid var(--line);background:var(--bg-2);color:var(--ink-45);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tg i{width:10px;height:10px;display:inline-block}
+.tg.on{color:var(--ink);border-color:var(--ink-45)}
+.tg:not(.on) i{opacity:.25}
+
+.text{border:1px solid var(--line);background:var(--bg-2);padding:26px 30px;font-family:var(--serif);font-size:18px;line-height:2.15;color:var(--ink);word-break:keep-all}
+.text p{margin-bottom:1em}
+.text p:last-child{margin-bottom:0}
+.text h3{font-size:20px;font-weight:900;margin:0 0 .6em}
+.text .l{display:block}
+.text .div{margin-bottom:1.2em}
+
+/* 표시된 말 */
+.t{cursor:help;transition:background .15s,box-shadow .15s;border-radius:1px}
+.t-per{color:var(--per);box-shadow:inset 0 -2px 0 var(--per)}
+.t-pla{color:var(--pla);box-shadow:inset 0 -2px 0 var(--pla)}
+.t-org{color:var(--org);box-shadow:inset 0 -2px 0 var(--org)}
+.t-tim{color:var(--tim);box-shadow:inset 0 -2px 0 var(--tim);border-bottom:0}
+.t.warn{background:repeating-linear-gradient(135deg,transparent 0 4px,rgba(176,54,31,.12) 4px 7px)}
+.t.noref{box-shadow:inset 0 -2px 0 var(--line-strong)}
+.off-per .t-per,.off-pla .t-pla,.off-org .t-org,.off-tim .t-tim{color:inherit;box-shadow:none;background:none}
+.t-corr{background:var(--good-bg);color:var(--good);font-weight:800;padding:0 3px;cursor:help}
+.t-sic{text-decoration:underline wavy var(--bad);text-underline-offset:4px;cursor:help}
+.t-note{font-family:var(--sans);font-size:11px;font-weight:900;color:#fff;background:var(--ink-45);padding:1px 5px;margin:0 1px;vertical-align:super;cursor:help;line-height:1}
+.t-note.on{background:var(--brand)}
+.t-unclear{border-bottom:2px dotted var(--ink-30);color:var(--ink-55);cursor:help}
+.t-gap{font-family:var(--sans);font-size:12px;font-weight:800;color:var(--bad);border:1px dashed var(--bad);padding:0 6px;margin:0 2px;cursor:help}
+.t-seg{border:1.5px solid var(--segc,var(--line-strong));padding:1px 4px;margin:0 1px;box-decoration-break:clone;-webkit-box-decoration-break:clone;background:color-mix(in srgb,var(--segc,#fff) 7%,transparent);cursor:help}
+.t-seg>.cat{font-family:var(--sans);font-size:10.5px;font-weight:800;color:#fff;background:var(--segc,var(--ink-45));padding:1px 5px;margin-right:4px;vertical-align:2px}
+.off-seg .t-seg{border-color:transparent;background:none;padding:0;margin:0}
+.off-seg .t-seg>.cat{display:none}
+.t.flash{background:var(--brand-bg-2)!important;box-shadow:0 0 0 2px var(--brand)!important}
+.t-other{border-bottom:1px dashed var(--line-strong);cursor:help}
+
+.notes{margin-top:14px;border:1px solid var(--line);background:var(--bg-2);padding:14px 20px}
+.notes h4{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--ink-45);margin-bottom:8px}
+.notes ol{padding-left:22px;font-size:13.5px;line-height:1.7;color:var(--ink-70)}
+.notes li.on{background:var(--brand-bg)}
+.notes li small{color:var(--ink-45);font-weight:700;margin-right:6px}
+
+/* 옆 판 */
+.side{display:flex;flex-direction:column;gap:12px;position:sticky;top:76px}
+.box{border:1px solid var(--line);background:var(--bg-2);padding:13px 15px}
+.box h4{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--brand);margin-bottom:9px}
+.stat{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:13px}
+.stat b{font-family:var(--mono);text-align:right}
+.stat .w{color:var(--bad);font-weight:700}
+.stat .w+b{color:var(--bad)}
+.ent{display:flex;flex-direction:column;gap:3px;max-height:260px;overflow-y:auto}
+.ent button{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;text-align:left;font-size:13px;padding:5px 8px;border:1px solid transparent;background:none;cursor:pointer;color:var(--ink-70)}
+.ent button:hover,.ent button.on{border-color:var(--brand-line);background:var(--brand-bg)}
+.ent button i{width:9px;height:9px;display:inline-block}
+.ent button code{font-family:var(--mono);font-size:11px;color:var(--ink-45)}
+.ent button b{font-family:var(--mono);font-size:12px;color:var(--ink-45)}
+.ent .sec{font-size:11px;font-weight:800;color:var(--ink-45);margin:6px 0 2px}
+.rel{font-size:13px;line-height:1.7;color:var(--ink-70)}
+.rel b{color:var(--brand)}
+.hint{font-size:12px;color:var(--ink-45);line-height:1.6}
+
+/* 말풍선 */
+.tip{position:absolute;z-index:60;display:none;max-width:340px;background:var(--ink);color:#fff;font-size:13px;line-height:1.55;padding:9px 13px;
+  box-shadow:0 10px 24px rgba(15,25,60,.25);pointer-events:none;word-break:keep-all}
+.tip.on{display:block}
+.tip .h{font-family:var(--mono);font-size:12px;color:#9DB2FF;margin-bottom:3px;word-break:break-all}
+.tip .m{font-weight:700}
+.tip .s{color:rgba(255,255,255,.75);margin-top:3px}
+.tip .w{color:#FFB4A3;font-weight:700;margin-top:3px}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<div class="dropmask">여기에 놓으세요</div>
+<header class="top"><div class="top-in">
+  <h1>TEI <span>뷰어</span></h1>
+  <span class="sub">TEI로 인코딩한 XML을 읽기 화면으로</span>
+  <span class="sp"></span>
+  <span class="fname" id="fname"></span>
+  <button class="btn" id="sampleBtn">예시 파일</button>
+  <button class="btn main" id="openBtn">XML 파일 열기</button>
+  <input type="file" id="file" accept=".xml,text/xml,application/xml" hidden>
+</div></header>
+
+<main class="wrap">
+  <div id="err" hidden></div>
+
+  <section class="drop" id="drop">
+    <h2>XML 파일을 이 화면에 끌어다 놓으세요</h2>
+    <p>VS Code에서 만든 TEI 파일(.xml)을 놓으면, 인명·지명·날짜·주석·교정이 색으로 표시된 읽기 화면이 됩니다.<br>
+    표시된 말에 마우스를 올리면 그 태그의 뜻과 연구자의 판단이 보입니다.</p>
+    <div class="btns"><button class="btn main" id="openBtn2">XML 파일 열기</button><button class="btn" id="sampleBtn2">예시 파일로 보기</button></div>
+    <div class="safe">파일은 이 컴퓨터 안에서만 읽힙니다. 어디에도 올라가지 않습니다.</div>
+  </section>
+
+  <section class="doc" id="doc" hidden>
+    <div>
+      <div class="head" id="head"></div>
+      <div class="bar" id="bar">
+        <span class="lab">표시</span>
+        <button class="tg on" data-k="per"><i style="background:var(--per)"></i>인명</button>
+        <button class="tg on" data-k="pla"><i style="background:var(--pla)"></i>지명</button>
+        <button class="tg on" data-k="org"><i style="background:var(--org)"></i>조직명</button>
+        <button class="tg on" data-k="tim"><i style="background:var(--tim)"></i>날짜</button>
+        <button class="tg on" data-k="seg"><i style="background:var(--ink-45)"></i>구절·범주</button>
+      </div>
+      <article class="text" id="text"></article>
+      <div class="notes" id="notes" hidden><h4>주석</h4><ol id="noteList"></ol></div>
+    </div>
+    <aside class="side">
+      <div class="box"><h4>한눈에</h4><div class="stat" id="stat"></div></div>
+      <div class="box" id="entBox"><h4>목록과 등장 횟수</h4><div class="ent" id="ent"></div>
+        <div class="hint" style="margin-top:8px">누르면 본문에서 그 대상을 가리키는 말이 모두 밝아집니다.</div></div>
+      <div class="box" id="relBox" hidden><h4>관계</h4><div class="rel" id="rel"></div></div>
+    </aside>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+
+<!-- 예시 파일: 『황청직공도』 조선국의 관원 일부 (수업용) -->
+<script type="application/xml" id="sample"><?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt><title>황청직공도 조선국의 관원 — TEI 인코딩 예시</title></titleStmt>
+      <publicationStmt><p>역사DB의 이해와 활용 9주차 수업용</p></publicationStmt>
+      <sourceDesc><p>『황청직공도』 권1 조선국의 관원. 송인주 번역 교정본(2026)</p></sourceDesc>
+    </fileDesc>
+    <encodingDesc>
+      <classDecl>
+        <taxonomy xml:id="hq">
+          <category xml:id="A2"><catDesc>지리적 위치·연원</catDesc></category>
+          <category xml:id="A5"><catDesc>역대 중국 왕조와의 관계사</catDesc></category>
+          <category xml:id="A6"><catDesc>청 왕조와의 관계</catDesc></category>
+          <category xml:id="A7"><catDesc>지방통치체계</catDesc></category>
+          <category xml:id="B4"><catDesc>음식·생활</catDesc></category>
+        </taxonomy>
+      </classDecl>
+    </encodingDesc>
+    <profileDesc>
+      <particDesc>
+        <listPerson>
+          <person xml:id="gija"><persName>기자</persName></person>
+          <person xml:id="hongtaiji"><persName>홍타이지</persName></person>
+          <person xml:id="injo"><persName>인조</persName></person>
+          <listRelation>
+            <relation name="책봉" active="#hongtaiji" passive="#injo"/>
+          </listRelation>
+        </listPerson>
+      </particDesc>
+      <settingDesc>
+        <listPlace>
+          <place xml:id="joseon"><placeName>조선</placeName></place>
+          <place xml:id="yeongju"><placeName>영주</placeName></place>
+          <place xml:id="qing"><placeName>청</placeName></place>
+        </listPlace>
+      </settingDesc>
+    </profileDesc>
+  </teiHeader>
+  <text>
+    <body>
+      <p>
+        <seg xml:id="joseon_official_01" ana="#A2"><placeName type="국가" ref="#joseon">조선</placeName>은 옛 <placeName type="지역" ref="#yeongju">영주</placeName><note type="역주">당대에 설치한 주의 이름. 지금의 요녕성 조양시 일대이다.</note>의 바깥 지역이다.</seg>
+        <seg xml:id="joseon_official_02" ana="#A5"><orgName type="왕조">주나라</orgName>가 <persName ref="#gija">기자</persName>를 여기에 책봉하였다.</seg>
+        …
+        <seg xml:id="joseon_official_08" ana="#A6"><placeName ref="#qing">우리나라</placeName>의 <date when="1636">숭덕 원년</date>, <persName ref="#hongtaiji">태종문황제</persName>가 친정하여 이를 이겼다. 그 국왕 <persName ref="#injo">이종</persName>이 나와서 항복하니, 책봉하여 <placeName ref="#joseon">조선</placeName>국왕으로 삼았다.</seg>
+        <seg xml:id="joseon_official_09" ana="#A7">그 나라는 8도 <choice><sic>42</sic><corr>41</corr></choice>군·33부·38주·70현으로 나뉘었다.</seg>
+        …
+        <seg xml:id="joseon_official_12" ana="#B4">먹고 마시는 것은 변두<note type="역주">고대 중국에서 사용하던 제기의 일종.</note>를 쓴다.</seg>
+      </p>
+    </body>
+  </text>
+</TEI></script>
+
+<script type="application/xml" id="embedded"><?xml version="1.0" encoding="UTF-8"?>
+<?xml-model href="https://tei-c.org/release/xml/tei/custom/schema/relaxng/tei_all.rng"
+  type="application/xml" schematypens="http://relaxng.org/ns/structure/1.0"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt>
+        <title>『원사(元史)』 고려열전</title>
+      </titleStmt>
+      <publicationStmt>
+        <p>역사DB의 이해와 활용 기말프로젝트, 정우형</p>
+      </publicationStmt>
+      <sourceDesc>
+        <p>『元史』 卷208 列傳95 外夷1 高麗傳, 中華書局. (역. 국사편찬위원회 중국정사조선전 원사)</p>
+      </sourceDesc>
+    </fileDesc>
+    <profileDesc>
+      <particDesc>
+        <listPerson type="고려왕">
+          <person xml:id="kr_taejo" sex="M">
+            <persName type="표제">태조(왕건)</persName>
+            <persName type="왕호" xml:lang="ko">태조</persName>
+            <persName type="왕호" xml:lang="lzh">太祖</persName>
+            <persName type="실명" xml:lang="ko">왕건</persName>
+            <persName type="실명" xml:lang="lzh">王建</persName>
+            <note>재위 918–943</note>
+          </person>
+          <person xml:id="kr_gojong" sex="M">
+            <persName type="표제">고종</persName>
+            <persName type="왕호" xml:lang="ko">고종</persName>
+            <persName type="왕호" xml:lang="lzh">高宗</persName>
+            <persName type="실명" xml:lang="ko">철</persName>
+            <persName type="실명" xml:lang="lzh">㬚</persName>
+            <note>재위 1213–1259</note>
+          </person>
+          <person xml:id="kr_wonjong" sex="M">
+            <persName type="표제">원종</persName>
+            <persName type="왕호" xml:lang="ko">원종</persName>
+            <persName type="왕호" xml:lang="lzh">元宗</persName>
+            <persName type="실명" xml:lang="ko">전</persName>
+            <persName type="실명" xml:lang="lzh">倎</persName>
+            <persName type="실명" xml:lang="ko">식</persName>
+            <persName type="실명" xml:lang="lzh">禃</persName>
+            <note>재위 1259–1274. 이름이 전(倎)에서 식(禃)으로 바뀜</note>
+          </person>
+          <person xml:id="kr_chungryeol" sex="M">
+            <persName type="표제">충렬왕</persName>
+            <persName type="왕호" xml:lang="ko">충렬왕</persName>
+            <persName type="왕호" xml:lang="lzh">忠烈王</persName>
+            <persName type="실명" xml:lang="ko">심</persName>
+            <persName type="실명" xml:lang="lzh">愖</persName>
+            <persName type="실명" xml:lang="ko">춘</persName>
+            <persName type="실명" xml:lang="lzh">賰</persName>
+            <persName type="실명" xml:lang="ko">거</persName>
+            <persName type="실명" xml:lang="lzh">昛</persName>
+            <note>재위 1274–1298, 1298–1308. 이름이 심(愖)·춘(賰)·거(昛)로 바뀜</note>
+          </person>
+          <person xml:id="kr_chungseon" sex="M">
+            <persName type="표제">충선왕</persName>
+            <persName type="왕호" xml:lang="ko">충선왕</persName>
+            <persName type="왕호" xml:lang="lzh">忠宣王</persName>
+            <persName type="실명" xml:lang="ko">원</persName>
+            <persName type="실명" xml:lang="lzh">謜</persName>
+            <persName type="실명" xml:lang="ko">장</persName>
+            <persName type="실명" xml:lang="lzh">璋</persName>
+            <note>재위 1298, 1308–1313. 이름이 원(謜)에서 장(璋)으로 바뀜</note>
+          </person>
+          <person xml:id="kr_chungsuk" sex="M">
+            <persName type="표제">충숙왕</persName>
+            <persName type="왕호" xml:lang="ko">충숙왕</persName>
+            <persName type="왕호" xml:lang="lzh">忠肅王</persName>
+            <persName type="실명" xml:lang="ko">도</persName>
+            <persName type="실명" xml:lang="lzh">燾</persName>
+            <note>재위 1313–1330, 1332–1339</note>
+          </person>
+        </listPerson>
+        <listPerson type="원황제">
+          <person xml:id="yuan_taizu" sex="M">
+            <persName type="표제">태조(칭기스칸)</persName>
+            <persName type="묘호" xml:lang="ko">태조</persName>
+            <persName type="묘호" xml:lang="lzh">太祖</persName>
+            <persName type="실명" xml:lang="ko">테무진</persName>
+            <persName type="실명" xml:lang="lzh">鐵木眞</persName>
+            <persName type="실명" xml:lang="mn-Latn">Temüjin</persName>
+            <persName type="칭호" xml:lang="ko">칭기스칸</persName>
+            <persName type="칭호" xml:lang="lzh">成吉思汗</persName>
+            <persName type="칭호" xml:lang="mn-Latn">Chinggis Qaghan</persName>
+            <note>재위 1206–1227</note>
+          </person>
+          <person xml:id="yuan_taizong" sex="M">
+            <persName type="표제">태종(오고타이)</persName>
+            <persName type="묘호" xml:lang="ko">태종</persName>
+            <persName type="묘호" xml:lang="lzh">太宗</persName>
+            <persName type="실명" xml:lang="ko">오고타이</persName>
+            <persName type="실명" xml:lang="lzh">窩闊台</persName>
+            <persName type="실명" xml:lang="mn-Latn">Ögedei</persName>
+            <note>재위 1229–1241</note>
+          </person>
+          <person xml:id="yuan_dingzong" sex="M">
+            <persName type="표제">정종(귀위크)</persName>
+            <persName type="묘호" xml:lang="ko">정종</persName>
+            <persName type="묘호" xml:lang="lzh">定宗</persName>
+            <persName type="실명" xml:lang="ko">귀위크</persName>
+            <persName type="실명" xml:lang="lzh">貴由</persName>
+            <persName type="실명" xml:lang="mn-Latn">Güyük</persName>
+            <note>재위 1246–1248</note>
+          </person>
+          <person xml:id="yuan_xianzong" sex="M">
+            <persName type="표제">헌종(몽케)</persName>
+            <persName type="묘호" xml:lang="ko">헌종</persName>
+            <persName type="묘호" xml:lang="lzh">憲宗</persName>
+            <persName type="실명" xml:lang="ko">몽케</persName>
+            <persName type="실명" xml:lang="lzh">蒙哥</persName>
+            <persName type="실명" xml:lang="mn-Latn">Möngke</persName>
+            <note>재위 1251–1259</note>
+          </person>
+          <person xml:id="yuan_shizu" sex="M">
+            <persName type="표제">세조(쿠빌라이)</persName>
+            <persName type="묘호" xml:lang="ko">세조</persName>
+            <persName type="묘호" xml:lang="lzh">世祖</persName>
+            <persName type="실명" xml:lang="ko">쿠빌라이</persName>
+            <persName type="실명" xml:lang="lzh">忽必烈</persName>
+            <persName type="실명" xml:lang="mn-Latn">Qubilai</persName>
+            <persName type="칭호" xml:lang="ko">세첸 카안</persName>
+            <persName type="칭호" xml:lang="lzh">薛禪皇帝</persName>
+            <note>재위 1260–1294</note>
+          </person>
+          <person xml:id="yuan_chengzong" sex="M">
+            <persName type="표제">성종(테무르)</persName>
+            <persName type="묘호" xml:lang="ko">성종</persName>
+            <persName type="묘호" xml:lang="lzh">成宗</persName>
+            <persName type="실명" xml:lang="ko">테무르</persName>
+            <persName type="실명" xml:lang="lzh">鐵穆耳</persName>
+            <persName type="실명" xml:lang="mn-Latn">Temür</persName>
+            <persName type="칭호" xml:lang="ko">올제이투 카안</persName>
+            <persName type="칭호" xml:lang="lzh">完澤篤皇帝</persName>
+            <note>재위 1294–1307</note>
+          </person>
+          <person xml:id="yuan_renzong" sex="M">
+            <persName type="표제">인종(아유르바르와다)</persName>
+            <persName type="묘호" xml:lang="ko">인종</persName>
+            <persName type="묘호" xml:lang="lzh">仁宗</persName>
+            <persName type="실명" xml:lang="ko">아유르바르와다</persName>
+            <persName type="실명" xml:lang="lzh">愛育黎拔力八達</persName>
+            <persName type="실명" xml:lang="mn-Latn">Ayurbarwada</persName>
+            <persName type="칭호" xml:lang="ko">부얀투 카안</persName>
+            <persName type="칭호" xml:lang="lzh">普顏篤皇帝</persName>
+            <note>재위 1311–1320</note>
+          </person>
+        </listPerson>
+      </particDesc>
+      <settingDesc>
+        <listPlace type="국명">
+          <place xml:id="goryeo">
+            <placeName type="표제">고려</placeName>
+            <placeName type="국명" xml:lang="ko">고려</placeName>
+            <placeName type="국명" xml:lang="lzh">高麗</placeName>
+            <note>대명사형(그 나라·그대 나라·소국 / 其國·爾國·小國 등)을 포함</note>
+          </place>
+          <place xml:id="mongol">
+            <placeName type="표제">몽골(원)</placeName>
+            <placeName type="국명" xml:lang="ko">몽골</placeName>
+            <placeName type="국명" xml:lang="ko">원</placeName>
+            <placeName type="국명" xml:lang="lzh">元</placeName>
+            <placeName type="국명" xml:lang="lzh">蒙古</placeName>
+            <note>1271년 국호 대원(大元) 이전의 대몽골국을 포함. 우리·조정·황조 등 자칭·대칭도 이 id로 연결</note>
+          </place>
+          <place xml:id="nansong">
+            <placeName type="표제">남송</placeName>
+            <placeName type="국명" xml:lang="ko">남송</placeName>
+            <placeName type="국명" xml:lang="ko">송</placeName>
+            <placeName type="국명" xml:lang="lzh">南宋</placeName>
+            <placeName type="국명" xml:lang="lzh">宋</placeName>
+            <note>본문의 宋은 모두 13세기 남송</note>
+          </place>
+          <place xml:id="japan">
+            <placeName type="표제">일본</placeName>
+            <placeName type="국명" xml:lang="ko">일본</placeName>
+            <placeName type="국명" xml:lang="lzh">日本</placeName>
+          </place>
+          <place xml:id="silla">
+            <placeName type="표제">신라</placeName>
+            <placeName type="국명" xml:lang="ko">신라</placeName>
+            <placeName type="국명" xml:lang="lzh">新羅</placeName>
+          </place>
+          <place xml:id="baekje">
+            <placeName type="표제">백제</placeName>
+            <placeName type="국명" xml:lang="ko">백제</placeName>
+            <placeName type="국명" xml:lang="lzh">百濟</placeName>
+          </place>
+          <place xml:id="goguryeo">
+            <placeName type="표제">고구려</placeName>
+            <placeName type="국명" xml:lang="ko">고구려</placeName>
+            <placeName type="국명" xml:lang="lzh">高句麗</placeName>
+          </place>
+          <place xml:id="buyeo">
+            <placeName type="표제">부여</placeName>
+            <placeName type="국명" xml:lang="ko">부여</placeName>
+            <placeName type="국명" xml:lang="lzh">扶餘</placeName>
+          </place>
+          <place xml:id="malgal">
+            <placeName type="표제">말갈</placeName>
+            <placeName type="국명" xml:lang="ko">말갈</placeName>
+            <placeName type="국명" xml:lang="lzh">靺鞨</placeName>
+          </place>
+          <place xml:id="khitan">
+            <placeName type="표제">거란</placeName>
+            <placeName type="국명" xml:lang="ko">거란</placeName>
+            <placeName type="국명" xml:lang="lzh">契丹</placeName>
+          </place>
+          <place xml:id="jurchen">
+            <placeName type="표제">여진</placeName>
+            <placeName type="국명" xml:lang="ko">여진</placeName>
+            <placeName type="국명" xml:lang="lzh">女直</placeName>
+          </place>
+          <place xml:id="han">
+            <placeName type="표제">한</placeName>
+            <placeName type="국명" xml:lang="ko">한</placeName>
+            <placeName type="국명" xml:lang="lzh">漢</placeName>
+          </place>
+          <place xml:id="jin">
+            <placeName type="표제">진</placeName>
+            <placeName type="국명" xml:lang="ko">진</placeName>
+            <placeName type="국명" xml:lang="lzh">晉</placeName>
+          </place>
+          <place xml:id="tang">
+            <placeName type="표제">당</placeName>
+            <placeName type="국명" xml:lang="ko">당</placeName>
+            <placeName type="국명" xml:lang="lzh">唐</placeName>
+          </place>
+        </listPlace>
+      </settingDesc>
+    </profileDesc>
+  </teiHeader>
+  <text>
+    <group>
+ 
+     <text xml:id="a001">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><placeName type="국명" ref="#goryeo">高麗</placeName>本<persName>箕子</persName>所封之地, 又<placeName type="국명" ref="#buyeo">扶餘</placeName>別種嘗居之。
+        其地東至<placeName type="국명" ref="#silla">新羅</placeName>, 南至<placeName type="국명" ref="#baekje">百濟</placeName>, 皆跨大海, 西北度<placeName type="지명">遼水</placeName>接<placeName type="지명">營州</placeName>, 而<placeName type="국명" ref="#malgal">靺鞨</placeName>在其北。
+        <placeName type="국명" ref="#goryeo">其國</placeName>都曰<placeName type="지명">平壤城</placeName>, 即<placeName type="국명" ref="#han">漢</placeName><placeName type="지명">樂浪郡</placeName>。
+        水有出<placeName type="국명" ref="#malgal">靺鞨</placeName>之<placeName type="지명">白山</placeName>者, 號<placeName type="지명">鴨淥江</placeName>, 而<placeName type="지명">平壤</placeName>在其東南, 因恃以為險。
+        後闢地益廣, 并古<placeName type="국명" ref="#silla">新羅</placeName>、<placeName type="국명" ref="#baekje">百濟</placeName>、<placeName type="국명" ref="#goguryeo">高句麗</placeName>三國而為一。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><placeName type="국명" ref="#goryeo">고려</placeName>는 본래 <persName>기자(箕子)</persName>가 봉해졌던 땅이다. 또 <placeName type="국명" ref="#buyeo">부여(扶餘)</placeName>의 별종으로 일찍부터 살았던 땅이기도 하다. 그 땅은 동쪽으로는 <placeName type="국명" ref="#silla">신라(新羅)</placeName>에 이르고, 남쪽으로는 <placeName type="국명" ref="#baekje">백제(百濟)</placeName>에 이르는데, 모두 큰 바다에 걸쳐 있다. 서북쪽으로는 <placeName type="지명">요수(遼水)</placeName>를 지나 <placeName type="지명">영주(營州)</placeName>에 인접하고 <placeName type="국명" ref="#malgal">말갈(靺鞨)</placeName>이 그 북쪽에 있다. <placeName type="국명" ref="#goryeo">그 나라</placeName>의 도읍지는 <placeName type="지명">평양성(平壤城)</placeName>으로 곧 <placeName type="국명" ref="#han">한(漢)</placeName>의 <placeName type="지명">낙랑군(樂浪郡)</placeName>이다. <placeName type="국명" ref="#malgal">말갈</placeName>의 <placeName type="지명">백산(白山)</placeName>에서 시원하는 강을 <placeName type="지명">압록강(鴨綠江)</placeName>이라 부르는데 <placeName type="지명">평양</placeName>은 그 동남쪽에 위치하여 이를 믿고 의지하면서 요해지로 삼았다.</p>
+            <p>뒤에 땅을 더욱 넓혀 옛 <placeName type="국명" ref="#silla">신라</placeName>·<placeName type="국명" ref="#baekje">백제</placeName>·<placeName type="국명" ref="#goguryeo">고구려</placeName>의 세 나라를 통합하여 한 나라가 되었다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a002">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p>其主姓<persName>高氏</persName>, 自初立國至<placeName type="국명" ref="#tang">唐</placeName><date>乾封</date>初而國亡。
+        <date>垂拱</date>以來, 子孫復封其地, 後稍能自立。
+        至<date>五代</date>時, 代主<placeName type="국명" ref="#goryeo">其國</placeName>遷都<placeName type="지명">松岳</placeName>者, 姓王氏, 名<persName ref="#kr_taejo">建</persName>。
+        自<persName ref="#kr_taejo">建</persName>至<persName ref="#kr_chungsuk">燾</persName>凡二十七王, 歷四百餘年未始易姓。
+        入<placeName type="국명" ref="#mongol">元</placeName>, <date><persName ref="#yuan_taizu">太祖</persName>十一年</date>, <placeName type="국명" ref="#khitan">契丹</placeName>人<persName>金山</persName>、元帥<persName>六哥</persName>等領衆九萬餘竄入<placeName type="국명" ref="#goryeo">其國</placeName>。
+        <date>十二年九月</date>, 攻拔<placeName type="지명">江東城</placeName>據之。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p>그 임금의 성은 <persName>고씨(高氏)</persName>로 처음 나라를 세워 <placeName type="국명" ref="#tang">당나라</placeName> <date>건봉(乾封)</date> 초기에 이르러 나라가 망하였다. <date>수공(垂拱)</date> 이후 자손들이 다시 그 땅에 봉작되어 차츰 자립하였다. <date>오대(五代)</date> 때에 이르러 대신 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 임금이 되어 수도를 <placeName type="지명">송악(松岳)</placeName>으로 옮긴 사람의 성은 왕씨(王氏)이며 이름은 <persName ref="#kr_taejo">건(建)</persName>이다.</p>
+            <p><persName ref="#kr_taejo">왕건</persName>으로부터 <persName ref="#kr_chungsuk">왕도(燾;충숙왕)</persName>에 이르기까지는 모두 27왕인데, 4백여년이 지나도록 한번도 [왕실의] 성이 바뀐 적이 없었다.</p>
+            <p><placeName type="국명" ref="#mongol">원(元)</placeName> 대에 이르러, <date><persName ref="#yuan_taizu">태조(太祖; 칭기스칸)</persName> 11년</date>에 <placeName type="국명" ref="#khitan">거란(契丹)</placeName> 사람 <persName>금산(金山)</persName>과 원수(元帥) <persName>육가(六哥)</persName> 등이 9만여 명의 무리를 이끌고 <placeName type="국명" ref="#goryeo">그 나라</placeName>로 도망쳐 들어갔다가 <date>12년 9월</date>에 <placeName type="지명">강동성(江東城)</placeName>을 공격하여 빼앗고, 그 땅에 웅거하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a003">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1218">十三年</date>, <persName ref="#yuan_taizu">帝</persName>遣<persName>哈只吉</persName>、<persName>劄剌</persName>等領兵征之。
+        國人<persName>洪大宣</persName>詣軍中降, 與<persName>哈只吉</persName>等同攻圍之。
+        <placeName type="국명" ref="#goryeo">高麗</placeName>王(名缺)奉牛酒出迎王師, 且遣其樞密院使、吏部尚書、上將軍、翰林學士承旨<persName>趙冲</persName>共討滅<persName>六哥</persName>。
+        <persName>劄剌</persName>與<persName>冲</persName>約為兄弟。
+        <persName>冲</persName>請歲輸貢賦。
+        <persName>劄剌</persName>曰：「<placeName type="국명" ref="#goryeo">爾國</placeName>道遠, 難於往來, 每歲可遣使十人入貢。」
+        <date>十二月</date>, <persName>劄剌</persName>移文取兵糧, 送米一千斛。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1218">[<persName ref="#yuan_taizu">태조</persName>] 13년(A.D.1218;<placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_gojong">고종</persName> 6)</date>에 <persName ref="#yuan_taizu">황제</persName>가 <persName>합지길(哈只吉)</persName>과 <persName>차자(箚刺)</persName> 등을 파견하여 군사를 이끌고 그들을 치게 하였다. [<placeName type="국명" ref="#goryeo">고려</placeName>]사람 <persName>홍대선(洪大宣; 洪大純)</persName>이 진영으로 나아가 항복하고서 <persName>합지길</persName> 등과 함께 그들을 포위하여 공격하였다. <placeName type="국명" ref="#goryeo">고려</placeName>의 왕(名缺; <persName ref="#kr_gojong">고종</persName>)은 소를 잡고 술을 만들어 왕사(王師; <placeName type="국명" ref="#mongol">원나라</placeName> 군대)를 나와 맞이하는 한편, 또 추밀원사(樞密院使)·이부상서(吏部尙書)·상장군(上將軍)·한림학사(翰林學士)·승지(承旨) <persName>조충(趙冲)</persName>을 보내 <persName>육가(六哥)</persName>를 함께 쳐서 멸망시켰다. <persName>차자(劄刺)</persName>가 <persName>조충</persName>과 형제가 될 것을 약속하였다.</p>
+            <p><persName>조충</persName>이 해마다 공부(貢賦)를 바치겠다고 청하자 <persName>차자(劄刺)</persName>는, “<placeName type="국명" ref="#goryeo">너희나라</placeName>와는 길이 멀어 왕래가 어려우니 매년 사신 열명 정도를 보내어 입공(入貢)함이 옳을 듯하오.”라고 하였다.</p>
+            <p><date>12월</date>에 <persName>차자(劄刺)</persName>가 공문을 보내와 병량을 구하자 쌀 천 섬을 보냈다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a004">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1219">十四年正月</date>, 遣其權知閤門祗候<persName>尹公就</persName>、中書注書<persName>崔逸</persName>以結和牒文送<persName>劄剌</persName>行營, <persName>劄剌</persName>遣使報之。
+        <placeName type="국명" ref="#goryeo">高麗</placeName>王以其侍御史<persName>朴時允</persName>為接伴使迎之。
+        <persName ref="#yuan_taizu">帝</persName>又遣<persName>蒲里帒也</persName>持詔往諭之, <placeName type="국명" ref="#goryeo">高麗</placeName>王迎拜設宴。
+        <date>九月</date>, 皇太弟、國王及元帥<persName>合臣</persName>、副元帥<persName>劄剌</persName>等各以書遣宣差大使<persName>慶都忽思</persName>等十人趣其入貢, 尋以方物進。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1219">[<persName ref="#yuan_taizu">태조</persName>] 14년(A.D.1219;<placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_gojong">고종</persName> 7)</date> <date>정월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 권지합문지후(權知閤門祗侯) <persName>윤공취(尹公就)</persName>와 중서주서(中書注書) <persName>최일(崔逸)</persName>을 보내 화친을 맺고 첩문(牒文)을 <persName>차자(劄刺)</persName>의 군영(行營)으로 보내오자, <persName>차자(劄刺)</persName>가 사신을 보내 이에 回報하였다. 이때 <placeName type="국명" ref="#goryeo">고려</placeName>의 왕은 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 시어사(侍御史) <persName>박시윤(朴時允)</persName>을 접반사(接伴使)로 삼아 이들을 맞게 하였다. <persName ref="#yuan_taizu">황제</persName>가 또 <persName>포리대야(蒲里帒也)</persName>를 보내 조서를 가지고 가서 그들을 유시(諭)하자, <placeName type="국명" ref="#goryeo">고려</placeName>의 왕은 그들을 맞이하여 잔치를 열었다.</p>
+            <p><date>9월</date>에 황태제·국왕 및 원수 <persName>합신(合臣)</persName>·부원수(副元帥) <persName>차자(劄刺)</persName> 등이 각각 문서를 선차대사(宣差大使) <persName>경도홀사(慶都忽思)</persName> 등 열명에게 주어 보내 입공(入貢)할 것을 재촉하자, 얼마후 방물(方物)을 진공(進貢)하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a005">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date>十五年九月</date>, 大頭領官<persName>堪古苦</persName>、<persName>着古歟</persName>等復以皇太弟、國王書趣之, 仍進方物。
+        <date>十六年七月</date>, 有旨, 諭以伐<placeName type="국명" ref="#jurchen">女直</placeName>事, 始奉表陳賀。<date>八月</date>, <persName>着古歟</persName>使<placeName type="국명" ref="#goryeo">其國</placeName>。<date>十月</date>, <persName>喜速不（爪）〔瓜〕</persName>等繼使焉。
+        <date>十七年十月</date>, 詔遣<persName>着古歟</persName>等十二人至<placeName type="국명" ref="#goryeo">其國</placeName>, 察其納款之實。
+        <date>十八年八月</date>, 宣差<persName>山朮䚟</persName>等十二人復以皇太弟、國王書趣其貢獻。
+        <date>十九年二月</date>, <persName>着古歟</persName>等復使<placeName type="국명" ref="#goryeo">其國</placeName>；
+        <date>十二月</date>, 又使焉, 盜殺之于途, 自是連七歲絕信使矣。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date>[<persName ref="#yuan_taizu">太祖</persName>]16년 7월</date>에 칙지(勅旨)를 내려 <placeName type="국명" ref="#jurchen">여진(女直)</placeName>을 정벌한 일을 알려주자, 비로소 표문(表)를 올려 진하(陳賀)하였다. <date>8월</date>에 <persName>저고여(着古歟)</persName>가 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 사신으로 갔고, <date>10월</date>에 <persName>희속부과(喜速不瓜)</persName> 등이 연이어 사신으로 갔다.</p>
+            <p><date>[<persName ref="#yuan_taizu">太祖</persName>]17년 10월</date>에 조칙(詔勅)으로 <persName>저고여(着古歟)</persName> 등 열두명을 <placeName type="국명" ref="#goryeo">고려</placeName>에 파견하여 <placeName type="국명" ref="#goryeo">고려</placeName>가 정성을 기울이는 실상을 살피게 하였다.</p>
+            <p><date>[<persName ref="#yuan_taizu">太祖</persName>]18년 8월</date>에 <persName>산출대(山朮䚟)</persName> 등 열두명을 보내(宣差) 다시 황태제·국왕의 문서로 공헌(貢獻)할 것을 재촉하였다.</p>
+            <p><date>[<persName ref="#yuan_taizu">太祖</persName>]19년 2월</date>에 <persName>저고여(着古歟)</persName> 등이 다시 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 사신으로 갔다. <date>12월</date>에 또 사신으로 갔는데 중도에서 암살당했다. 이로부터 계속 7년 동안 사절의 왕래가 끊겼다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a005_1">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date><persName ref="#yuan_taizong">太宗</persName>三年八月</date>, 命<persName>撒禮塔</persName>征<placeName type="국명" ref="#goryeo">其國</placeName>, 國人<persName>洪福源</persName>迎降于軍, 得<persName>福源</persName>所率編民千五百戶, 旁近州郡亦有來師者。
+        <persName>撒禮塔</persName>即與<persName>福源</persName>攻未附州郡, 又使<persName>阿兒禿</persName>與<persName>福源</persName>抵王京, 招其主<persName ref="#kr_gojong">王㬚</persName>, <persName ref="#kr_gojong">㬚</persName>遣其弟懷安公<persName>王侹</persName>請和, 許之。
+        置京、府、縣達魯花赤七十二人監之, 遂班師。
+        <date>十一月</date>, 元帥<persName>蒲桃</persName>、<persName>迪巨</persName>、<persName>唐古</persName>等領兵至其王京, <persName ref="#kr_gojong">㬚</persName>遣使奉牛酒迎之。
+        <date>十二月</date>一日, 復遣使勞元帥于行營。
+        明日, 其使人與元帥所遣人四十餘輩入王城, 付文牒。
+        又明日, <persName ref="#kr_gojong">㬚</persName>遣<persName>王侹</persName>等詣<persName>撒禮塔</persName>屯所犒師。</p>
+      </div>
+    </body>
+  </text>
+  <text xml:id="a006">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1232">四年正月</date>, <persName ref="#yuan_taizong">帝</persName>遣使以璽書諭<persName ref="#kr_gojong">㬚</persName>。
+        <date>三月</date>, <persName ref="#kr_gojong">㬚</persName>遣中郎將<persName>池義源</persName>、錄事<persName>洪巨源</persName>、<persName>金謙</persName>等齎國贐牒文送<persName>撒禮塔</persName>屯所。
+        <date>四月</date>, <persName ref="#kr_gojong">㬚</persName>遣其將軍<persName>趙叔昌</persName>、御史<persName>薛慎</persName>等奉表入朝。
+        <date>五月</date>, 復下詔諭之。
+        <date>六月</date>, <persName ref="#kr_gojong">㬚</persName>盡殺<placeName type="국명" ref="#mongol">朝廷</placeName>所置達魯花赤七十二人以叛, 遂率王京及諸州縣民竄海島。
+        <persName>洪福源</persName>集餘民保聚, 以俟大兵。
+        <date>八月</date>, 復遣<persName>撒禮塔</persName>領兵討之, 至王京南, 攻其<placeName type="지명">處仁城</placeName>, 中流矢卒。
+        別將<persName>鐵哥</persName>以軍還。
+        其已降之人令<persName>福源</persName>領之。
+        <date>十月</date>, <persName ref="#kr_gojong">㬚</persName>遣其將軍<persName>金寶鼎</persName>、郎中<persName>趙瑞章</persName>上表陳情。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1232">[<persName ref="#yuan_taizong">태종</persName>] 4년(A.D.1232;<placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_gojong">고종</persName> 19) 정월</date>에 <persName ref="#yuan_taizong">황제</persName>가 사신을 보내 새서(璽書)로 <persName ref="#kr_gojong">[왕]철(㬚;고종)</persName>을 유시(諭)하였다. <date>3월</date>에 <persName ref="#kr_gojong">철</persName>은 중랑장(中郞將) <persName>지의원(池義源)</persName>을 보내어 녹사(錄事) <persName>홍거원(洪巨源)</persName>·<persName>김겸(金謙)</persName> 등으로 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 재화와 첩문(牒文)을 주어 <persName>살례탑(撒禮塔)</persName>이 주둔하는 곳으로 보냈다. <date>4월</date>에 <persName ref="#kr_gojong">철</persName>은 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 장군(將軍) <persName>조숙창(趙叔昌)</persName>과 어사(御史) <persName>설신(薛愼)</persName> 등을 보내 표문을 받들고 입조(入朝)케 하였다. <date>5월</date>에 다시 조서를 내려 그들을 유시(諭)하였다.</p>
+            <p><date>6월</date>에 <persName ref="#kr_gojong">[왕]철</persName>이 [<placeName type="국명" ref="#mongol">원</placeName>]조정에서 둔 다루가치(達魯花赤) 72명을 모두 죽이고 배반하여 마침내 왕경(王京)과 여러 주(州)·현(縣)의 백성을 인솔해서 해도로 도망하였다.</p>
+            <p><persName>홍복원(洪福源)</persName>은 남은 백성을 모아 남겨둔 곳을 보전하여 대병(大兵)을 기다렸다.</p>
+            <p><date>8월</date>에 다시 <persName>살례탑</persName>을 파견하여 군사를 거느리고 그들을 정벌케 하였더니, 왕경의 남쪽에 이르러 <placeName type="지명">처인성(處仁城)</placeName>을 공격하다 날아온 화살에 맞아 [<persName>살례탑</persName>이] 죽자 별장(別將) <persName>철가(鐵哥)</persName>가 군대를 지휘하여 돌아왔다. 그들 중에 이미 항복한 사람들은 <persName>복원</persName>을 시켜 다스리게 하였다. <date>10월</date>에 <persName ref="#kr_gojong">철</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 장군 <persName>김보정(金寶鼎)</persName>과 낭중(郎中) <persName>조서장(趙瑞章)</persName>을 보내 표문을 올려 실정을 말하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a007">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1233">五年四月</date>, 詔諭<persName ref="#kr_gojong">㬚</persName>悔過來朝, 且數其五罪：
+        「自平<placeName type="국명" ref="#khitan">契丹</placeName>賊、殺<persName>劄剌</persName>之後, 未嘗遣一介赴闕, 罪一也。
+        命使齎訓言省諭, 輒敢射回, 罪二也。爾等謀害<persName>着古歟</persName>, 乃稱<persName>萬奴</persName>民戶殺之, 罪三也。
+        命汝進軍, 仍令<persName>汝弼</persName>入朝, 爾敢抗拒, 竄諸海島, 罪四也。
+        汝等民戶不拘集見數, 輒敢妄奏, 罪五也。」
+        <date>十月</date>, <persName ref="#kr_gojong">㬚</persName>復遣兵攻陷已附<placeName type="지명">西京</placeName>等處降民, 劫<persName>洪福源</persName>家。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1233">[<persName ref="#yuan_taizong">태종</persName>] 5년(A.D.1233;<placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_gojong">고종</persName> 20) 4월</date>, <persName ref="#kr_gojong">[왕]철(㬚; 고종)</persName>에게 조서를 내려 허물을 뉘우치고 조회(朝會)하라고 유시(諭)하는 한편, 그의 다섯가지 죄를 열거하기를,
+      “<placeName type="국명" ref="#khitan">거란(契丹)</placeName>의 비적을 평정하고 <persName>차자(劄刺)</persName>를 살해한 뒤로부터 일찍이 한사람의 사신도 대궐에 보내지 않았으니 이것이 첫번째 죄요, 명을 받는 사신이 훈계의 말을 가지고 가서 유시(諭)하였는데도 번번히 활을 쏴 돌아가게 하였으니 두번째 죄요, 너희들이 <persName>저고여(着古歟)</persName>를 모해하고서 <persName>만노(萬奴)</persName>의 백성이 그를 죽였다고 말하니 세번째 죄요, 너희에게 진군할 것을 명하고 거듭 <persName>여필(汝弼)</persName>에게 입조(入朝)할 것을 명하였으나 너희가 감히 항거하여 해도로 도망하였으니 네번째 죄요, <placeName type="국명" ref="#goryeo">너희 나라</placeName>의 호수를 현재의 숫자대로 모아서 보고하지 않고 번번히 감히 거짓으로 보고하니 다섯번째 죄이다.” 하였다.</p>
+            <p><date>10월</date>에 <persName ref="#kr_gojong">[왕]철(㬚)</persName>이 다시 군사를 보내 [<placeName type="국명" ref="#mongol">원</placeName>에] 귀부(歸附)한 <placeName type="지명">서경(西京)</placeName> 등의 항복한 백성을 공격하여 함락하고 <persName>홍복원(洪福源)</persName>의 집을 빼앗았다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a008">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1234">六年</date>, <persName>福源</persName>得請, 領其降民遷居<placeName type="지명">東京</placeName>, 賜佩金符。
+        <date>七年</date>, 命<persName>唐古</persName>與<persName>洪福源</persName>領兵征之。
+        <date>九年</date>, 拔其<placeName type="지명">龍岡</placeName>、<placeName type="지명">咸從</placeName>等十餘城。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1234">[<persName ref="#yuan_taizong">태종</persName>] 6년(A.D.1234;<placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_gojong">고종</persName> 21)</date>에 <persName>[홍]복원(福源)</persName>의 청에 의하여 항복한 백성을 이끌고 <placeName type="지명">동경(東京)</placeName>으로 옮겨 살게 허락하고, 금부(金符)를 내려 차게 하였다.</p>
+            <p><date>[<persName ref="#yuan_taizong">태종</persName>]7년</date>에 <persName>당고(唐古)</persName>와 <persName>홍복원(洪福源)</persName>에게 명하여 군사를 거느리고 그들을 정벌하게 하였다.</p>
+            <p><date>[<persName ref="#yuan_taizong">태종</persName>]9년</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 <placeName type="지명">용강(龍岡)</placeName>·<placeName type="지명">함종(咸從)</placeName> 등 십여 성을 함락시켰다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a009">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1238">十年五月</date>, <placeName type="국명" ref="#goryeo">其國</placeName>人<persName>趙玄習</persName>、<persName>李元祐</persName>等率二千人迎降, 命居<placeName type="지명">東京</placeName>, 受<persName>洪福源</persName>節制, 且賜御前銀符, 使<persName>玄習</persName>等佩之, 以招未降民戶。
+        又<persName>李君式</persName>等十二人來降, 待之如<persName>玄習</persName>焉。
+        <date>十二月</date>, <persName ref="#kr_gojong">㬚</persName>遣其將軍<persName>金寶鼎</persName>、御史<persName>宋彥琦</persName>等奉表入朝。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1238">[<persName ref="#yuan_taizong">태종</persName>] 10년(A.D.1238;<placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_gojong">고종</persName> 25) 5월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName> 사람 <persName>조현습(趙玄習)</persName>과 <persName>이원우(李元祐)</persName> 등이 2천명을 거느리고 [군사를] 맞아 항복하므로 <placeName type="지명">동경(東京)</placeName>에 살게 하고 <persName>홍복원(洪福源)</persName>의 절제(節制)를 받으라 명하였다.</p>
+            <p>또 어전은부(御前銀符)를 내려 <persName>현습</persName> 등에게 차게 하고 아직 항복하지 않은 백성들을 불러들이게 하였다.</p>
+            <p>또 <persName>이군식(李君式)</persName> 등 열두명이 항복하여 오므로 그들도 <persName>현습</persName>과 같이 대우하였다.</p>
+            <p><date>12월</date>에 <persName ref="#kr_gojong">철(㬚; 고종)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 장군(將軍) <persName>김보정(金寶鼎)</persName>과 어사(御史) <persName>안언기(安彦琦)</persName> 등을 보내 표문을 받들고 입조(入朝)케 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a010">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1239">十一年五月</date>, 詔徵<persName ref="#kr_gojong">㬚</persName>入朝, <persName ref="#kr_gojong">㬚</persName>以母喪辭。
+        <date>六月</date>, 乃遣其禮賓卿<persName>盧演</persName>、禮賓少卿<persName>金謙</persName>充進奉使、副, 奉表入朝。
+        <date>十月</date>, 有旨諭<persName ref="#kr_gojong">㬚</persName>, 徵其親朝於明年。
+        <date>十二月</date>, <persName ref="#kr_gojong">㬚</persName>遣其新安公<persName>王佺</persName>與<persName>寶鼎</persName>、<persName>彥琦</persName>等百四十八人奉表入貢。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1239">[<persName ref="#yuan_taizong">태종</persName>] 11년(A.D.1239;<placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_gojong">고종</persName> 26) 5월</date>에 조서로 <persName ref="#kr_gojong">철(㬚; 고종)</persName>에게 입조(入朝)하라 불렀으나 <persName ref="#kr_gojong">철(㬚; 고종)</persName>은 어머니의 상사를 이유로 거절하였다. <date>6월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 예빈경(禮賓卿) <persName>노연(盧演)</persName>과 예빈소경(禮賓少卿) <persName>김겸(金謙)</persName>을 진봉사(進奉使)와 부사(副使)에 충원하여 표문을 받들고 입조케 하였다. <date>10월</date>에 칙지(勅旨)를 내려 <persName ref="#kr_gojong">[왕]철(㬚)</persName>을 유시(諭)하여 명년에 친히 입조하도록 불렀다. <date>12월</date>에 <persName ref="#kr_gojong">[왕]철(㬚)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 신안공(新安公) <persName>왕전(王佺)</persName>과 <persName>김보정(金寶鼎)</persName>·<persName>송언기(宋彦琦)</persName> 등 148명을 보내 봉표(奉表) 입공(入貢)케 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a011">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1240">十二年三月</date>, 又遣其右諫議大夫<persName>趙修</persName>、閤門祗候<persName>金成寶</persName>等奉表入貢。
+        <date>五月</date>, 復下詔諭之。
+        <date>十二月</date>, <persName ref="#kr_gojong">㬚</persName>遣其禮賓少卿<persName>宋彥琦</persName>、侍御史<persName>權韙</persName>充行李使入貢。
+        是歲, 攻拔<placeName type="지명">昌</placeName>、<placeName type="지명">朔</placeName>等州。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1240">[<persName ref="#yuan_taizong">태종</persName>] 12년(A.D.1240;<placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_gojong">고종</persName> 27) 3월</date>에 또 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 우간의대부(右諫議大夫) <persName>조수(趙修)</persName>와 합문지후(閤門祗侯) <persName>김성보(金成寶)</persName> 등을 보내 봉표(奉表) 입공(入貢)케 하였다. <date>5월</date>에 다시 조서를 내려 유시(諭)하였다. <date>12월</date>에 <persName ref="#kr_gojong">철(㬚; 고종)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 예빈소경(禮賓少卿) <persName>송언기(宋彦琦)</persName>와 시어사(侍御史) <persName>권위(權韙)</persName>를 행리사(行李使)에 충원하여 입공케 하였다.</p>
+            <p>이해에 <placeName type="지명">창주(昌州)</placeName>·<placeName type="지명">삭주(朔州)</placeName> 등을 공격하여 빼앗았다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a012">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1241">十三年</date><date>秋</date>, <persName ref="#kr_gojong">㬚</persName>以族子<persName>綧</persName>為己子入質。
+        當<persName ref="#yuan_dingzong">定宗</persName>、<persName ref="#yuan_xianzong">憲宗</persName>之世, 歲貢不入, 故自<date><persName ref="#yuan_dingzong">定宗</persName>二年</date>至<date><persName ref="#yuan_xianzong">憲宗</persName>八年</date>, 凡四命將征之, 凡拔其城十有四。
+        <persName ref="#yuan_xianzong">憲宗</persName>末, <persName ref="#kr_gojong">㬚</persName>遣其世子<persName ref="#kr_wonjong">倎</persName>入朝。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1241">[<persName ref="#yuan_taizong">태종</persName>] 13년(A.D.1241;<placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_gojong">고종</persName> 28)</date> <date>가을</date>에 <persName ref="#kr_gojong">[왕]철(㬚; 고종)</persName>이 족자 <persName>[왕]준(綧)</persName>을 자기의 아들로 삼아 인질로 보내왔다.</p>
+            <p><persName ref="#yuan_dingzong">정종(定宗)</persName>과 <persName ref="#yuan_xianzong">헌종(憲宗)</persName> 시대에는 세공(歲貢)이 들어오지 않은 까닭으로 <date><persName ref="#yuan_dingzong">정종</persName> 2년</date>으로부터 <date><persName ref="#yuan_xianzong">헌종</persName> 8년</date>까지 모두 네번이나 장수에게 명하여, <placeName type="국명" ref="#goryeo">그 나라</placeName>를 정벌하여 함락시킨 성이 모두 14성이다. <persName ref="#yuan_xianzong">헌종</persName> 말엽에 <persName ref="#kr_gojong">철(㬚; 고종)</persName>이 그 세자 <persName ref="#kr_wonjong">[왕]전(倎; 원종)</persName>을 보내 입조(入朝)케 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a013">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1260"><persName ref="#yuan_shizu">려祖</persName>中統元年三月</date>, <persName ref="#kr_gojong">㬚</persName>卒, 命<persName ref="#kr_wonjong">倎</persName>歸國為<placeName type="국명" ref="#goryeo">高麗國</placeName>王, 以兵衞送之, 仍赦其境內。
+        制曰：<placeName type="국명" ref="#mongol">我</placeName><persName ref="#yuan_taizu">太祖皇帝</persName>肇開大業, 聖聖相承, 代有鴻勳, 芟夷羣雄, 奄有四海, 未嘗專嗜殺也。
+        凡屬國列侯, 分茅錫土, 傳祚子孫者, 不啻萬里, 孰非向之勍敵哉！觀乎此, 則祖宗之法不待言而章章矣。今也, 普天之下未臣服者, 惟<placeName type="국명" ref="#goryeo">爾國</placeName>與<placeName type="국명" ref="#nansong">宋</placeName>耳。<placeName type="국명" ref="#nansong">宋</placeName>所恃者<placeName type="지명">長江</placeName>, 而<placeName type="지명">長江</placeName>失險；所藉者<placeName type="지명">川</placeName>、<placeName type="지명">廣</placeName>, 而<placeName type="지명">川</placeName>、<placeName type="지명">廣</placeName>不支。 邊戍自徹其藩籬, 大軍已駐乎心腹, 鼎魚幕燕, 亡在旦夕。
+        爾初〔以〕世子奉幣納款, 束身歸朝, 含哀請命, 良可矜憫, 故遣歸國, 完復舊疆, 安爾田疇, 保爾室家, 弘好生之大德, 捐宿構之細故也。用是已嘗戒敕邊將, 斂兵待命, 東方既定, 則將迴戈於<placeName type="지명">錢塘</placeName>。迨餘半載, 乃知<placeName type="국명" ref="#goryeo">爾國</placeName>內亂渝盟, 邊將復請戒嚴, 此何故也？以謂果內亂耶, 權臣何不自立, 而立世孫？以謂傳聞之誤耶, 世子何不之國而盤桓於境上也？豈以世子之歸愆期, 而左右自相猜疑, 私憂過計而然耶？重念島嶼殘民, 久罹塗炭, 窮兵極討, 殆非本心。且御失其道, 則天下狙詐咸作敵；推赤心置人腹中, 則反側之輩自安矣。悠悠之言, 又何足校？申命邊閫, 斷自予衷, 無以逋逃間執政, 無以飛語亂定盟。惟事推誠, 一切勿問。宜施曠蕩之恩, 一新遐邇之化。自尚書<persName>金仁雋</persName>以次, 中外枝黨、官吏、軍民, 聖旨到日已前, 或有首謀內亂, 旅拒王師, 已降附而還叛, 因仇讎而擅殺, 無所歸而背主亡命, 不得已而隨衆脅從, 應據國人但曾犯法, 罪無輕重咸赦除之。
+        世子其趣裝命駕, 歸國知政, 解仇釋憾, 布德施恩。緬惟瘡痍之民, 正在撫綏之日, 出彼滄溟, 宅於平壤。賣刀劍而買牛犢, 捨干戈而操耒耜, 凡可援濟, 毋憚勤勞。苟富庶之有徵, 冀禮義之可復, 亟正疆界, 以定民心, 我師不復踰限矣。大號一出, 朕不食言。復有敢踵亂犯上者, 非干爾主, 乃亂我典刑, 國有常憲, 人得誅之。於戲！世子其王矣。往欽哉！恭承丕訓, 永為東藩, 以揚我休命。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1260"><persName ref="#yuan_shizu">세조(世祖)</persName> 중통(中統) 원년(A.D.1260; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 1) 3월</date>에 <persName ref="#kr_gojong">[왕]철(㬚; 고종)</persName>이 죽었다. <persName ref="#kr_wonjong">[왕]전(倎; 원종)</persName>에게 귀국하여 <placeName type="국명" ref="#goryeo">고려국</placeName>의 왕이 되도록 명하고 병력으로 호위하여 그를 보내 주었다. 이어 <placeName type="국명" ref="#goryeo">그 나라</placeName> 안에 사면을 내리니 그 칙서(勅書)에,</p>
+            <p>“<placeName type="국명" ref="#mongol">우리</placeName> <persName ref="#yuan_taizu">태조(太祖) 황제</persName>께서 대업을 처음으로 열어 성왕과 성왕이 서로 계승하였소. 대마다 큰 공훈이 있어 군웅의 할거를 평정하시고 사해를 차지하셨으나 일찍이 살륙은 즐기지 않았소. 모든 속국의 열후(列侯)들에게 나라를 봉해 주어 자손에게 왕위를 전하게 한 것이 만리 뿐이 아니니, 지난날 경적이 아니었던 이 누구인가? 이를 본다면 조종의 법은 말하지 않아도 매우 분명하리라. 오늘날 온 천하에서 신복치 않는 건 오직 <placeName type="국명" ref="#goryeo">그대 나라</placeName>와 <placeName type="국명" ref="#nansong">송(宋)</placeName> 뿐이다. <placeName type="국명" ref="#nansong">송나라</placeName>가 믿는 것은 <placeName type="지명">장강(長江)</placeName>이었으나 <placeName type="지명">장강</placeName>의 험함을 잃자 의지할 것은 <placeName type="지명">사천(四川)</placeName>과 <placeName type="지명">양광(兩廣)</placeName>이었소. <placeName type="지명">사천</placeName>과 <placeName type="지명">양광</placeName>도 지탱해내지 못하자 변방의 군사들마저 스스로 그 방어를 풀어, <placeName type="국명" ref="#mongol">우리</placeName>의 군사가 이미 <placeName type="국명" ref="#nansong">그 나라</placeName>의 심장부에 진주하였으니 [이제 그들은] 솥안에 든 고기요, 장막에 들어온 제비처럼 망하는 것은 조석에 달려 있소.</p>
+            <p>그대가 당초 세자의 몸으로 폐백을 받들고 정성을 다하여 몸을 단속하고 <placeName type="국명" ref="#mongol">우리</placeName>에게 귀부(歸附)하여 슬피 목숨을 청함이 참으로 불쌍하고 가련하였소.</p>
+            <p>이런 연유에서 [그대를] <placeName type="국명" ref="#goryeo">그대 나라</placeName>로 돌려보내 옛 땅을 모두 회복하여 <placeName type="국명" ref="#goryeo">그대 나라</placeName>를 안정시키고 그대의 왕가를 보전케 하였음은 하늘 같은 큰 덕을 더욱 넓힘이요, 옛날 얽힌 사소한 일들은 버렸기 때문이오. 이런 까닭에 이미 지난번에 변방의 장수를 타일러 조심시키며 군사를 단속하고 명령을 기다리게 하여 동쪽이 안정되면 장차 군사들을 <placeName type="지명">전당(錢塘)</placeName>으로 돌리려 하였소. 거의 반년쯤 되어서 <placeName type="국명" ref="#goryeo">그대 나라</placeName>가 내란이 일어 맹약을 어겼음을 알고 변방의 장수들이 다시 계엄을 펼 것을 요청하니, 이 무슨 까닭이오?</p>
+            <p>진실로 내란이라면, 어찌하여 권신이 스스로 왕이 되지 않고 세손을 세웠으며, 들려오는 소식이 잘못된 것이라면 세자는 왜 본국으로 가지 않고 국경에서 머뭇거린단 말이오? 어쩌면 세자의 귀국이 기한을 어김으로 하여 좌우의 [신하들이] 자기들끼리 시기하고 의심하여 사사로운 걱정과 지나친 생각에서 그러하였는가?</p>
+            <p>다시 생각하니 도서의 쇠잔한 백성이 도탄에 헤매인지 오래되었소. 군사를 모두 동원하여 욕심대로 친다는 것은 절대 본심일 수 없고, 또 [통치의] 방법을 잃게 되면 천하가 틈을 엿보다가 모두 적이 되지만 진심을 미루어 남에게 믿게 하면 모반하였던 사람들도 저절로 안정되어지는 것이오. 실없는 말을 무엇때문에 염두에 두겠는가. 변방의 장수들에게 [지난번의 명령을] 거듭 명한 것은 단연코 나의 진심에서 우러나온 것이니, 나쁜 무리가 정권에 참여함이 없게 할 것이며 떠다니는 말로 맹약을 어지럽힘이 없게 하오. 오직 성의를 기울이는 데 힘써서 일체를 따지지 말고, 마땅히 넓은 은전을 베풀어 원근의 덕화를 새롭게 해야 할 것이오. 상서(尙書) <persName>김인준(金仁雋)</persName>으로부터 차례로 안팎의 파당·관리·군민으로서 성지(聖旨)가 도착하는 날 이전에 혹 내란을 주동하였거나, 왕사(王師)를 집단으로 대항하였거나, 항복하고서 다시 반란하였거나, 원수를 갚으려고 제멋대로 사람을 죽였거나, 돌아갈 곳이 없어 군주를 등지고 도망하였거나, 부득이하여 여럿을 따르며 협조하였거나 간에 백성으로서 단지 지나간 범법에 의거하여 죄의 경중을 막론하고 모두 사면하여 형을 제거하도록 하오.</p>
+            <p>세자는 빨리 행장을 꾸려 수레를 몰아 귀국하여 정치를 맡게 되거든, 원한과 유감을 풀어 버리고 덕을 펴고 은혜를 베풀도록 하오. 멀리서 생각컨대 지금이 상처입은 백성들을 어루만지고 편안히 하여 줄 알맞은 때이니, 저 바닷물 출렁이는 섬에서 나와 평안한 땅에 살게 해야 할 것이오. 칼을 팔아 송아지를 사들이게 하고, 방패나 창을 버리고 쟁기를 잡게 하여, 그들을 원조하는 일에 수고로움을 꺼리지 말아야 할 것이오. 진실로 경제가 나아지고 국민이 불어날 징조가 있으며, 예의가 회복될 수 있기를 바라오. 되도록 국가를 빨리 바르게 하여 백성의 마음을 안정시키면 나의 군사가 다시는 국경을 넘지 않을 것이오. 나의 명령이 한번 떨어지면 짐은 말을 식언(食言)하지 않소. 다시 감히 난리를 계속하며 범상하는 사람이 있다면 이는 너희 임금을 거스름이 아니라 곧 나의 법을 어지럽힘이라. 나라에 정당한 법이 있으니 누구라도 그를 벌할 것이오. 아! 세자는 가시오. 가거든 공경하여 공손한 마음으로 큰 가르침을 받들어 길이 동쪽의 번신(藩臣)이 되어 나의 아름다운 명(命)을 잘 드날리게 하오.” 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a014">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1260">四月</date>, 復降旨諭<persName ref="#kr_wonjong">倎</persName>曰：
+        「朕祗若天命, 獲承祖宗休烈, 仰惟覆燾, 一視同仁, 無遐邇小大之間也。
+        以爾歸款, 既冊為王還國, 今得爾與邊將之書, 因知其上下之情, 朕甚憫焉。」
+        <persName ref="#kr_wonjong">倎</persName>求出水就陸, 免軍馬侵擾, 還被虜及逃民, 皆從之。
+        詔班師, 乃赦其境內。
+        <date>六月</date>, <persName ref="#kr_wonjong">倎</persName>遣其子永安公<persName>僖</persName>、判司宰事<persName>韓即</persName>入賀即位, 以國王封冊、王印及虎符賜之。
+        是月, 又下詔撫諭之。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1260">[중통(中統) 원년(1260)]4월</date>에 다시 조서를 내려 <persName ref="#kr_wonjong">[왕]전(倎; 원종)</persName>에게 유시(諭)하기를,</p>
+            <p>“짐이 공경히 하늘의 명에 순종하여 조종의 아름다운 공덕을 이어 받고서 우러러 생각컨대, 천지의 덕은 모두 똑같이 인을 베풀어 멀고 가깝거나 크고 작은 차이가 없소. 그대가 정성을 바친 연유로 왕에 책봉되어 환국하고나서 근래에 그대와 변방 장수의 서신을 받고서야 <placeName type="국명" ref="#goryeo">그대 나라</placeName> 임금과 신하 사이의 사정을 알고 짐은 매우 민망하게 여기오.”라고 하였다.</p>
+            <p><persName ref="#kr_wonjong">전(倎; 원종)</persName>이 섬에서 뭍으로 나올 것과, 군마들의 수탈 침해를 면하게 하여 줄 것과, 포로와 도망간 백성들을 돌려줄 것을 요구하자 모두 들어 주었다. 반사(班師)하도록 명하고 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 사면령을 내렸다.</p>
+            <p><date>6월</date>에 <persName ref="#kr_wonjong">[왕]전(倎)</persName>이 그 아들 영안공(永安公) <persName>[왕]희(僖)</persName>와 판사재사(判司宰事) <persName>한즉(韓卽)</persName>을 보내어 <persName ref="#yuan_shizu">황제</persName>의 즉위를 하례하였다. 국왕에 봉한 책명(册命)과 왕인(王印) 및 호부(虎符)를 하사하였다. 그 달에 또 조칙(詔勅)을 내려 위로하고 유시(諭)하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a015">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1261">二年三月</date>, 遣使入貢。
+        <date>四月</date>, <persName ref="#kr_wonjong">倎</persName>入朝。
+        <date>六月</date>, <persName ref="#kr_wonjong">倎</persName>更名<persName ref="#kr_wonjong">禃</persName>, 遣其世子<persName ref="#kr_chungryeol">愖</persName>奉表以聞。
+        <date>八月</date>, 賜<persName ref="#kr_wonjong">禃</persName>玉帶一, 遣侍衞將軍<persName>孛里察</persName>、禮部郎中<persName>高逸民</persName>護<persName ref="#kr_chungryeol">愖</persName>還國。
+        <date>九月</date>, <persName ref="#kr_wonjong">禃</persName>遣其侍御史<persName>張鎰</persName>奉表入謝。
+        <date>十月</date>, <persName ref="#yuan_shizu">帝</persName>遣<persName>阿的迷失</persName>、<persName>焦天翼</persName>持詔, 諭以開榷場事。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1261">[중통(中統)] 2년(A.D.1261; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 2) 3월</date>에 사신을 보내 조공하였다. <date>4월</date>에 <persName ref="#kr_wonjong">[왕]전(倎; 원종)</persName>이 입조(入朝)하였다. <date>6월</date>에 <persName ref="#kr_wonjong">전(倎; 원종)</persName>이 <persName ref="#kr_wonjong">식(禃)</persName>이라고 이름을 고치고 그의 세자 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>을 보내 표문을 받들어 보고하였다. <date>8월</date>에 <persName ref="#kr_wonjong">식(禃; 원종)</persName>에게 옥대 하나를 하사하고 시위장군(侍衛將軍) <persName>패리찰(孛里察)</persName>과 예부낭중(禮部郎中) <persName>고일민(高逸民)</persName>을 보내 <persName ref="#kr_chungryeol">심(愖; 충렬왕)</persName>을 호위하여 환국하게 하였다. <date>9월</date>에 <persName ref="#kr_wonjong">식(禃; 원종)</persName>이 시어사(侍御史) <persName>장일(張鎰)</persName>을 보내 표문을 받들고 들어와 사례하였다. <date>10월</date>에 <persName ref="#yuan_shizu">황제</persName>가 <persName>아적미실(阿的迷失)</persName>과 <persName>초천익(焦天翼)</persName>을 보내 조서를 가지고 각장(榷場)을 개장하는 일로 유시(諭)하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a016">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1262">三年正月</date>, 罷互市。
+        諸王<persName>塔察兒</persName>請置鐵冶, 從之。請立互市, 不從。
+        賜<persName ref="#kr_wonjong">禃</persName>曆, 後歲以為常, <persName ref="#kr_wonjong">禃</persName>遣使入謝, 優詔答之。
+        <date>四月</date>, <persName ref="#kr_wonjong">禃</persName>遣其左諫議大夫<persName>朴倫</persName>、郎將<persName>辛洪成</persName>等奉表入朝。
+        <date>六月</date>, 遣使入貢。
+        <date>八月</date>, <persName>朴倫</persName>等還, 賜西錦三段、間金熟綾六段。
+        <date>十月</date>, 詔諭<persName ref="#kr_wonjong">禃</persName>籍編民, 出師旅, 輸糧餉, 助軍儲。
+        是月, <persName ref="#kr_wonjong">禃</persName>遣使入貢。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1262">[중통(中統)] 3년(A.D.1262; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 3) 정월</date>에 교역시장을 폐지하였다.</p>
+            <p>제왕(諸王) <persName>탑찰아(塔察兒)</persName>가 철강을 다루는 기관을 두자고 청하자, 그 말에 따랐다. 시장도 열 것을 청하였으나 따르지 않았다.</p>
+            <p><persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>에게 책력(册曆)을 하사하였다. 그 뒤로부터는 연례적으로 하였다. <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 사신을 들여보내 사례하자 후한 말로 조서를 내려 답하였다.</p>
+            <p><date>4월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 좌간의대부(左諫議大夫) <persName>박륜(朴倫)</persName>과 낭장(郎將) <persName>신홍성(辛洪成)</persName> 등을 보내 표문을 받들고 들어와 조회(朝會)하였다.</p>
+            <p><date>6월</date>에 사신을 보내 조공(朝貢)하였다.</p>
+            <p><date>8월</date>에 <persName>박륜</persName> 등이 환국하였다. 서금(西錦) 3단과 간금숙릉(間金熟綾) 6단을 하사하였다.</p>
+            <p><date>10월</date>에 조서로 <persName ref="#kr_wonjong">[왕]식(禃)</persName>에게, “백성들의 호적을 엮어 만들어 군사로 출동시키고 양식을 수송하여 군량의 비축을 돕게 하시오.” 라고 하였다. 그 달에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 사신을 보내 조공하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a017">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1263">四年二月</date>, 以<persName ref="#kr_wonjong">禃</persName>不答詔書, 詰其使者。
+        <persName ref="#kr_wonjong">禃</persName>表乞俟民生稍集, 然後惟命。
+        <persName ref="#yuan_shizu">帝</persName>以其辭意懇實, 允之。
+        朝貢物數, 亦命稱其力焉。
+        自<date>三月</date>至于<date>六月</date>, <persName ref="#kr_wonjong">禃</persName>凡三遣使入貢, 賜<persName ref="#kr_wonjong">禃</persName>羊五百。
+        <date>十一月</date>, <persName ref="#kr_wonjong">禃</persName>以免置驛籍民等事, 遣其翰林學士<persName>韓就</persName>奉表入謝。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1263">[중통(中統)] 4년(A.D.1263; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 4) 2월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 조서에 답장하지 않았음을 들어 그 사신들을 힐책하였다. <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 표문을 올려 백성들이 조금 안정되기를 기다린 뒤에 명령을 따르겠다고 요청하였다. <persName ref="#yuan_shizu">황제</persName>는 그 표(表)의 내용이 간절하고 진실되므로 이를 허락하였다. 조공하는 물품의 수량도 역시 그들의 능력에 맞게 하라고 명하였다. <date>3월</date>부터 <date>6월</date>까지 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 모두 세번 사신을 보내 조공하자 <persName ref="#kr_wonjong">[왕]식(禃)</persName>에게 양 5백마리를 하사하였다.</p>
+            <p><date>11월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 역(驛)을 설치하고 백성들의 호적을 만드는 일 등을 면하여 준데 대해 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 한림학사(翰林學士) <persName>한취(韓就)</persName>를 보내 표문을 올려 사례하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a018">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1264">五年正月</date>丁丑朔, <persName ref="#kr_wonjong">禃</persName>遣使奉表入賀, 諭還使, 令<persName ref="#kr_wonjong">禃</persName>親朝京師。
+        <date>四月</date>, 以西北諸王率衆款附, 擬今歲朝王公羣牧于<placeName type="지명">上都</placeName>, 又遣必闍赤<persName>古乙獨</persName>徵<persName ref="#kr_wonjong">禃</persName>入朝, 修世見之禮。
+        <date>五月</date>, <persName ref="#kr_wonjong">禃</persName>遣其借國子祭酒<persName>張鎰</persName>從<persName>古乙獨</persName>入見。
+        <date>六月</date>, 乃親朝。
+        <date>九月</date>, <persName ref="#yuan_shizu">帝</persName>以改<date>中統五年</date>為<date when="1264">至元元年</date>, 遣郎中<persName>路得成</persName>持赦令, 與<persName ref="#kr_wonjong">禃</persName>郎將<persName>康允</persName>頒<placeName type="국명" ref="#goryeo">其國</placeName>。
+        <date>十月</date>, <persName ref="#kr_wonjong">禃</persName>入朝。
+        <date>十二月</date>, 遣<persName ref="#kr_wonjong">禃</persName>還國。是年春, <persName ref="#kr_wonjong">禃</persName>遣使入貢。
+        自是終<persName ref="#yuan_shizu">世祖</persName>三十一年, <placeName type="국명" ref="#goryeo">其國</placeName>入貢者凡三十有六。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1264">[중통(中統)] 5년(A.D.1264; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 5) 정월</date> 초하루 정축(丁丑)에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 사신을 보내 표문을 받들어 하례를 올렸다. 돌아가는 사신에게 유시(諭)하여 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 경사(京師)에 친히 입조(入朝)하도록 하라고 하였다.</p>
+            <p><date>4월</date>에 서북방의 여러 왕들이 많은 백성을 이끌고 충심으로 귀순하여 온 까닭에 그 해에 왕공과 여러 제후들을 경사에 조회하게 할 작정으로 다시 필도치(必闍赤) <persName>고을독(古乙獨)</persName>을 보내 <persName ref="#kr_wonjong">[왕]식(禃)</persName>을 입조하도록 불러 부왕의 자리를 이은 제후가 천자에게 조현(朝見)하는 예를 닦게 하였다.</p>
+            <p><date>5월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 차국자제주(借國子祭酒) <persName>장일(張鎰)</persName>을 보내 <persName>고을독</persName>을 따라 천자를 뵙게 하고, <date>6월</date>에 [<persName ref="#kr_wonjong">왕식(禃)</persName>이] 친히 조회(朝會)하였다. <date>9월</date>에 <persName ref="#yuan_shizu">황제</persName>가 <date>중통 5년</date>을 <date when="1264">지원(至元) 원년(A.D.1264; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 5)</date>으로 고치고 낭중(郎中) <persName>노득성(路得成)</persName>을 보내 사면령을 가지고 <persName ref="#kr_wonjong">[왕]식(禃)</persName>의 낭장(郎將) <persName>강윤소(康允紹)</persName>에게 주어 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 반포케 하였다. <date>10월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 입조하였다. <date>12월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>을 보내어 환국하게 하였다.</p>
+            <p>이해 봄에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>의 사신을 보내 입공(入貢)하면서부터 <persName ref="#yuan_shizu">세조(世祖)</persName>가 죽을때까지 31년 동안 <placeName type="국명" ref="#goryeo">그 나라</placeName>에서 입공한 것이 모두 서른 여섯차례였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a019">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1266">至元三年二月</date>, 立<placeName type="지명">瀋州</placeName>, 以處<placeName type="국명" ref="#goryeo">高麗</placeName>降民。
+        <persName ref="#yuan_shizu">帝</persName>欲通好<placeName type="국명" ref="#japan">日本</placeName>, 以<placeName type="국명" ref="#goryeo">高麗</placeName>與<placeName type="국명" ref="#japan">日本</placeName>鄰國, 可為鄉導, <date>八月</date>, 遣國信使兵部侍郎<persName>黑的</persName>、禮部侍郎<persName>殷弘</persName>、計議官<persName>伯德孝先</persName>等使<placeName type="국명" ref="#japan">日本</placeName>, 先至<placeName type="국명" ref="#goryeo">高麗</placeName>諭旨。
+        <date>十二月</date>, <persName ref="#kr_wonjong">禃</persName>遣其樞密院副使<persName>宋君斐</persName>、借禮部侍郎<persName>金贊</persName>等導詔使<persName>黑的</persName>、<persName>殷弘</persName>等往<placeName type="국명" ref="#japan">日本</placeName>, 不至而還。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1266">지원(至元) 3년(A.D.1266; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 7) 2월</date>에 <placeName type="지명">번주(藩州)</placeName>를 설치하여 <placeName type="국명" ref="#goryeo">고려</placeName>에서 항복하여 온 백성들을 살게 하였다. <persName ref="#yuan_shizu">황제</persName>는 <placeName type="국명" ref="#japan">일본(日本)</placeName>과 우호를 통하고자 하였는데, <placeName type="국명" ref="#goryeo">고려</placeName>가 <placeName type="국명" ref="#japan">일본</placeName>과 이웃나라이니 길을 인도할 수 있을 것이라고 생각, <date>8월</date>에 국신사(國信使)로 병부시랑(兵部侍郞) <persName>흑적(黑的)</persName>과 예부시랑(禮部侍郞) <persName>은홍(殷弘)</persName> 및 계의관(計議官) <persName>백덕효선(伯德孝先)</persName> 등을 <placeName type="국명" ref="#japan">일본</placeName> 사신으로 보내면서, 먼저 <placeName type="국명" ref="#goryeo">고려</placeName>에 이르러 그 뜻을 유시(諭)하였다. <date>12월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 추밀원부사(樞密院副使) <persName>송군비(宋君斐)</persName>와 차예부시랑(借禮部侍郞) <persName>김찬(金贊)</persName> 등을 보내 <persName ref="#yuan_shizu">황제</persName>의 사신인 <persName>흑적</persName>과 <persName>은홍</persName> 등을 인도하여 <placeName type="국명" ref="#japan">일본</placeName>에 가게 하였으나 <placeName type="국명" ref="#japan">일본</placeName>까지 도착하지 못하고 돌아왔다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a020">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1267">四年正月</date>, <persName ref="#kr_wonjong">禃</persName>遣<persName>君斐</persName>等奉表從<persName>黑的</persName>等入朝。
+        <date>六月</date>, <persName ref="#yuan_shizu">帝</persName>以<persName ref="#kr_wonjong">禃</persName>飾辭, 令去使徒還, 復遣<persName>黑的</persName>與<persName>君斐</persName>等以詔諭<persName ref="#kr_wonjong">禃</persName>, 委以<placeName type="국명" ref="#japan">日本</placeName>事, 以必得其要領為期。
+        <date>九月</date>, <persName ref="#kr_wonjong">禃</persName>遣其起居舍人<persName>潘阜</persName>、書狀官<persName>李挺</persName>充國信使, 持書詣<placeName type="국명" ref="#japan">日本</placeName>。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1267">[지원(至元)] 4년(A.D.1267; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 8) 정월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 <persName>송군비(宋君斐)</persName> 등을 보내 표문을 받들고 <persName>흑적(黑的)</persName> 등을 따라 입조(入朝)케 하였다. <date>6월</date>에 <persName ref="#yuan_shizu">황제</persName>께서 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 사실을 속이고 거짓말을 꾸며서 사신이 빈손으로 돌아왔다 하여, 다시 <persName>흑적</persName>과 <persName>송군비</persName> 등을 보내 조서로 <persName ref="#kr_wonjong">[왕]식(禃)</persName>을 유시(諭)하여 <placeName type="국명" ref="#japan">일본(日本)</placeName>의 일을 맡기면서 반드시 그 요령을 터득할 것을 기약하라 하였다. <date>9월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 기거사인(起居舍人) <persName>반부(潘阜)</persName>와 서장관(書狀官) <persName>이정(李挺)</persName>을 국신사(國信使)의 일행에 충원하여 문서를 가지고 <placeName type="국명" ref="#japan">일본</placeName>에 가게 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a021">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1268">五年正月</date>, <persName ref="#kr_wonjong">禃</persName>遣其弟<persName>淐</persName>入朝。
+        <persName ref="#yuan_shizu">帝</persName>以<persName ref="#kr_wonjong">禃</persName>見欺於<persName>淐</persName>, 面數其事切責之。
+        特遣北京〔路〕總管兼大（興）〔定〕府尹<persName>于也孫脫</persName>、禮部郎中<persName>孟甲</persName>持詔諭<persName ref="#kr_wonjong">禃</persName>, 其略曰：「向請撤兵, 則已撤之矣。三年當去水就陸, 而前言無徵也。又<persName ref="#yuan_taizu">太祖</persName>法制, 凡內屬之國, 納質、助軍、輸糧、設驛、編戶籍、置長官, 已嘗明諭之, 而稽延至今, 終無成言。在<persName>太（祖）〔宗〕</persName>時, <persName>王綧</persName>等已入質, 驛傳亦粗立, 餘率未奉行。今將問罪於<placeName type="국명" ref="#nansong">宋</placeName>, 其所助士卒舟艦幾何？輸糧則就為儲積, 至若設官及戶版事, 其意謂何？故以問之。」
+        <date>三月</date>, <persName>于也孫脫</persName>等至<placeName type="국명" ref="#goryeo">其國</placeName>。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1268">[지원(至元)] 5년(A.D.1268; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 9) 정월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 그의 아우 <persName>[왕]창(淐)</persName>을 보내 입조(入朝)하였다. <persName ref="#yuan_shizu">황제</persName>는 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 <persName>창</persName>에게 속임을 당한 일을 가지고 그 일들을 낱낱이 들어가며 꾸짖었다.</p>
+            <p>특별히 북경로총관(北京路總管) 겸 대정부윤(大定府尹)인 <persName>우야손탈(于也孫脫)</persName>과 예부낭중(禮部郎中) <persName>맹갑(孟甲)</persName>을 보내 조서를 가지고 <persName ref="#kr_wonjong">[왕]식(禃)</persName>을 유시(諭)하니, 그 대략은,</p>
+            <p>“지난달 군사를 거두어 달라고 청하기에 군사를 이미 철수시켰는데, 3년이면 섬을 버리고 뭍으로 나올 것이란 지난날의 말은 실천되질 않았소.</p>
+            <p>또 <persName ref="#yuan_taizu">태조(太祖)</persName>의 법제에 모든 소속된 국가들은 볼모를 바치고, 군사를 돕고, 양식을 수송하고, 역(驛)을 설치하고, 호적을 만들고, 장관을 두어야 된다고 이미 일찍이 분명하게 유시(諭)하였는데도 지금까지 지연시키면서 끝내 약속을 지키지 않고 있소.</p>
+            <p><persName ref="#yuan_taizong">태종(太宗)</persName>의 시대에는 <persName>왕준(王綧)</persName> 등이 볼모로 들어왔고, 역도 대강은 세워졌으나 그 나머지는 받들어 행하지 않고 있소. 이제 앞으로 <placeName type="국명" ref="#nansong">송(宋)나라</placeName>에 죄를 물으려 하니 [<placeName type="국명" ref="#mongol">우리</placeName>를] 도울 <placeName type="국명" ref="#goryeo">그대 나라</placeName>의 사졸과 주함은 얼마나 되오? 수송할 군량은 비축이 되어가며 관부를 설치하는 것과 호적의 일에 대한 그대의 뜻은 어떠하오? 이런 연유를 그대에게 묻는 것이오.” 하였다.</p>
+            <p><date>3월</date>에 <persName>우야손탈</persName> 등이 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 도착하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a022">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1268">四月</date>, <persName ref="#kr_wonjong">禃</persName>遣其門下侍郎<persName>李藏用</persName>奉表與<persName>也孫脫</persName>等入朝。
+        <date>五月</date>, <persName ref="#yuan_shizu">帝</persName>敕<persName>藏用</persName>曰：「往諭爾主, 速以軍數實奏, 將遣人督之。今出軍, 爾等必疑將出何地, 或欲<placeName type="국명" ref="#nansong">南宋</placeName>, 或欲<placeName type="국명" ref="#japan">日本</placeName>, 爾主當造舟一千艘, 能涉大海可載四千石者。」
+        <persName>藏用</persName>曰：「舟艦之事即當應命, 但人民殘少, 恐不及期。往者<placeName type="국명" ref="#goryeo">臣國</placeName>有軍四萬, 三十餘年間死於兵疫, 今止有牌子頭、五十戶、百戶、千戶之類虛名, 而無軍卒。」
+        <persName ref="#yuan_shizu">帝</persName>曰：「死者有之, 生者亦有之。」
+        <persName>藏用</persName>曰：「賴<persName ref="#yuan_shizu">聖</persName>德, 自撤兵以來, 有生長者僅十歲耳。」
+        <persName ref="#yuan_shizu">帝</persName>又曰：「自爾來者言, 海中之事, 於<placeName type="국명" ref="#nansong">宋</placeName>得便風可三日而至, <placeName type="국명" ref="#japan">日本</placeName>則朝發而夕至。舟中載米, 海中捕魚而食之, 則豈不可行乎？」
+        又敕<persName>藏用</persName>曰：「歸可以此言諭爾主。」</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1268">지원(至元) 5년(1268) 4월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 문하시랑(門下侍郞) <persName>이장용(李藏用)</persName>을 보내 표문을 받들고 <persName>야손탈(也孫脫)</persName> 등과 함께 입조(入朝)하였다. <date>5월</date>에 <persName ref="#yuan_shizu">황제</persName>께서 <persName>장용</persName>에게 조칙(詔勅)하기를,</p>
+            <p>“너희 임금에게 가서 말하여라. 군사의 실제 숫자를 속히 아뢰면 앞으로 사람을 보내어 감독하겠다. 이번 출동하는 군사에 대해 너희들은 반드시 앞으로 어느 땅으로 출동할 것인지 의심할 것이다. 혹은 <placeName type="국명" ref="#nansong">남송(南宋)</placeName>에, 혹은 <placeName type="국명" ref="#japan">일본(日本)</placeName>에 쓰고자 하니 너희 임금은 마땅히 배 천척을 만들되, 큰 바다에 4천석을 싣고 건널 수 있게 하라.” 하였다.</p>
+            <p><persName>장용</persName>이 아뢰기를, “배에 관한 것은 곧 명령에 응함이 마땅하지만, 단지 백성들이 잔약하고 수효도 적어 기일에 미치지 못할까 두렵습니다. 전에 <placeName type="국명" ref="#goryeo">신의 나라</placeName>에 군사 4만이 있었으나 30여년 사이에 전쟁과 질병에 죽어 지금은 단지 패자두(牌子頭) 5십호(戶), 백호, 천호 하는 따위의 허명만 있을 뿐 군졸은 없습니다.” 하자,</p>
+            <p><persName ref="#yuan_shizu">황제</persName>는, “죽은 사람이 있으면 태어나는 사람도 있을 것이다.” 하였다.</p>
+            <p><persName>장용</persName>이, “<persName ref="#yuan_shizu">황제</persName>의 어지신 덕에 힘입어 군사가 철수된 뒤로 태어나 자란 자가 겨우 열살입니다.” 하자,</p>
+            <p><persName ref="#yuan_shizu">황제</persName>는 다시, “<placeName type="국명" ref="#goryeo">너희 [나라</placeName>에서] 온 사람이 말하길, 바다에 관한 일에 있어서는 <placeName type="국명" ref="#nansong">송나라</placeName>에는 좋은 바람을 만나면 3일 만에 이를 수 있고 <placeName type="국명" ref="#japan">일본</placeName>에는 아침에 출발하면 저녁에 닿는다고 하였다. 배에 쌀을 싣고 바다에서 고기를 잡아 먹으면 어찌 가지 못하겠느냐?” 하고,</p>
+            <p>또 <persName>장용</persName>에게 조서하여 명하기를, “돌아가거든 이 말을 너희 임금에게 말하여라.” 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a023">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1268">七月</date>, 詔都統領<persName>脫朵兒</persName>、武德將軍統領<persName>王國昌</persName>、武略將軍副統領<persName>劉傑</persName>等使<placeName type="국명" ref="#goryeo">其國</placeName>, 與其來朝者大將軍<persName>崔東秀</persName>偕行。
+        <date>八月</date>, 至<placeName type="국명" ref="#goryeo">其國</placeName>, <persName ref="#kr_wonjong">禃</persName>出<placeName type="지명">昇天府</placeName>迎之, 蓋諭以閱軍造船也。
+        <date>九月</date>, 以<persName ref="#kr_wonjong">禃</persName>表奏<persName>潘阜</persName>等奉使無功而還, 復遣<persName>黑的</persName>等使<placeName type="국명" ref="#japan">日本</placeName>, 詔<persName ref="#kr_wonjong">禃</persName>遣重臣導送。
+        <date>十二月</date>, <persName ref="#kr_wonjong">禃</persName>遣其知門下省事<persName>申思（全）〔佺〕</persName>、禮部侍郎<persName>陳井</persName>、起居舍人<persName>潘阜</persName>等從國信使<persName>黑的</persName>等赴<placeName type="국명" ref="#japan">日本</placeName>, 借禮部侍郎<persName>張鎰</persName>奉表從<persName>脫朵兒</persName>入朝。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1268">[지원(至元) 5년(1268)]7월</date>에 도통령(都統領) <persName>탈타아(脫朶兒)</persName>·무덕장군(武德將軍) 통령(統領) <persName>왕국창(王國昌)</persName>·무략장군(武略將軍) 부통령(副統領) <persName>유걸(劉傑)</persName> 등에게 명하여 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 사신으로 가게 하면서 <placeName type="국명" ref="#goryeo">그 나라</placeName>에서 조회(朝會)하러 온 대장군(大將軍) <persName>최동수(崔東秀)</persName>와 함께 가게 하였다. <date>8월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 이르니 <persName ref="#kr_wonjong">식(禃; 원종)</persName>이 <placeName type="지명">승천부(昇天府)</placeName>에 나와 영접하였다. 대체로 군사를 점검하고 배를 만드는 일에 대해 유시(諭)한 것이다.</p>
+            <p><date>9월</date>에 <persName ref="#kr_wonjong">식(禃)</persName>이 <persName>반부</persName> 등이 사신으로 갔다가 공없이 돌아온 것을 표주(表奏)하자, 다시 <persName>흑적(黑的)</persName> 등을 <placeName type="국명" ref="#japan">일본(日本)</placeName> 사신으로 보내면서 <persName ref="#kr_wonjong">식(禃)</persName>에게 중신을 보내 이들을 인도하여 호송하라고 명하였다. <date>12월</date>에 <persName ref="#kr_wonjong">식(禃)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 지문하성사(知門下省事) <persName>신사전(申思佺)</persName>·예부시랑(禮部侍郞) <persName>진정(陳井)</persName>·기거사인(起居舍人) <persName>반부</persName> 등을 보내 국신사(國信使) <persName>흑적</persName> 등을 따라 <placeName type="국명" ref="#japan">일본</placeName>에 가게 하고, 차예부시랑(借禮部侍郞) <persName>장일(張鎰)</persName>에게 표문을 받들고 <persName>탈타아</persName>를 따라 입조(入朝)케 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a024">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1269">六年正月</date>, <persName ref="#kr_wonjong">禃</persName>遣其大將軍<persName>康允（玿）〔紹〕</persName>奉表奏誅權臣<persName>金俊</persName>等。
+        <date>三月</date>, <persName ref="#kr_wonjong">禃</persName>復遣<persName>申思（全）〔佺〕</persName>奉表從<persName>黑的</persName>入朝。
+        <date>六月</date>, <persName ref="#kr_wonjong">禃</persName>遣其世子<persName ref="#kr_chungryeol">愖</persName>入朝。賜<persName ref="#kr_wonjong">禃</persName>玉帶一, <persName ref="#kr_chungryeol">愖</persName>金五十兩, 從官銀幣有差。
+        <date>七月</date>, <persName ref="#yuan_shizu">帝</persName>遣明威將軍都統領<persName>脫朵兒</persName>、武德將軍統領<persName>王國昌</persName>、武略將軍副統領<persName>劉傑</persName>相視<placeName type="지명">耽羅</placeName>等處道路, 詔<persName ref="#kr_wonjong">禃</persName>選官引達, 以人言<placeName type="지명">耽羅</placeName>海道往<placeName type="국명" ref="#nansong">南宋</placeName>、<placeName type="국명" ref="#japan">日本</placeName>甚易故也。
+        <date>八月</date>, 世子<persName ref="#kr_chungryeol">愖</persName>至<placeName type="국명" ref="#mongol">朝</placeName>, 奏本國臣下擅廢<persName ref="#kr_wonjong">禃</persName>立其弟安慶公<persName>淐</persName>事。
+        詔遣使臣<persName>斡朵思不花</persName>、<persName>李諤</persName>等至<placeName type="국명" ref="#goryeo">其國</placeName>詳問之。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1269">[지원(至元)] 6년(A.D.1269; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 10) 정월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 대장군(大將軍) <persName>강윤소(康允紹)</persName>를 보내 표문을 받들어 권신 <persName>김준(金俊)</persName> 등을 베었다고 아뢰었다. <date>3월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 다시 <persName>신사전(申思佺)</persName>을 파견하여 <persName>흑적(黑的)</persName>을 따라 표문을 받들고 입조(入朝)케 하였다. <date>6월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 그 세자 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>을 들여보내 조회(朝會)하였다. <persName ref="#kr_wonjong">[왕]식(禃)</persName>에게 옥대 일좌와 <persName ref="#kr_chungryeol">[왕]심(愖)</persName>에게 금 5십냥을 하사하고 수행한 관리에게도 은폐(銀幣)를 차등있게 주었다.</p>
+            <p><date>7월</date>에 <persName ref="#yuan_shizu">황제</persName>는 명위장군(明威將軍) 도통령(都統領) <persName>탈타아(脫朶兒)</persName>·무덕장군(武德將軍) 통령(統領) <persName>왕국창(王國昌)</persName>·무략장군(武略將軍) 부통령(副統領) <persName>유걸(劉傑)</persName>을 보내 <placeName type="지명">탐라(耽羅)</placeName> 등 여러 곳의 도로를 살피게 하면서, <persName ref="#kr_wonjong">[왕]식(禃)</persName>에게 관원을 선발하여 인도해 도착하도록 명하였다. 그것은 어떤 사람이 <placeName type="지명">탐라</placeName>의 바닷길이 <placeName type="국명" ref="#nansong">남송(南宋)</placeName>과 <placeName type="국명" ref="#japan">일본(日本)</placeName>에 가기가 매우 쉽다고 말한 까닭에서였다.</p>
+            <p><date>8월</date>에 세자 <persName ref="#kr_chungryeol">[왕]심(愖)</persName>이 <placeName type="국명" ref="#mongol">조정</placeName>에 이르러 본국의 신하들이 제멋대로 <persName ref="#kr_wonjong">[왕]식(禃)</persName>을 폐하고 그의 아우인 안경공(安慶公) <persName>[왕]창(淐)</persName>을 세운 일을 아뢰었다. 사신 <persName>알타사불화(斡朶思不花)</persName>와 <persName>이악(李諤)</persName> 등을 파견하여 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 가서 자세히 조사하도록 명하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a025">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1269">九月</date>, 其樞密院副使<persName>金方慶</persName>奉表從<persName>斡朵思不花</persName>等入朝。
+        樞密院御史臺奏, 世子<persName ref="#kr_chungryeol">愖</persName>言：「<placeName type="국명" ref="#mongol">朝廷</placeName>若出征, 能辦軍三千, 備糧五月, 如官軍入境, 臣宜同往, 庶不驚擾。」
+        <persName ref="#yuan_shizu">帝</persName>然之。
+        詔授世子<persName ref="#kr_chungryeol">(禃)〔愖〕</persName>特進、上柱國, 敕<persName ref="#kr_chungryeol">愖</persName>率兵三千赴<placeName type="국명" ref="#goryeo">其國</placeName>難。
+        命<persName>抄不花</persName>往征<placeName type="국명" ref="#goryeo">其國</placeName>, 以病不果行, 詔遣<persName>蒙哥都</persName>代之。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1269">[지원(至元) 6년(1269)]9월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 추밀원부사(樞密院副使) <persName>김방경(金方慶)</persName>이 표문을 받들고 <persName>알타사불화(斡朶思不花)</persName> 등을 따라 입조(入朝)하였다.</p>
+            <p>추밀원(樞密院)과 어사대(御史臺)에서 아뢰기를,</p>
+            <p>“세자 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>의 말로는 ‘<placeName type="국명" ref="#mongol">조정</placeName>에서 만일 출정하면 군사 3천명을 능히 준비하고 5개월의 군량을 갖출 수 있으며, 관군이 국경에 들어간다면 신이 당연히 함께 가게 될 것이니 놀라서 동요하는 일은 거의 없을 것입니다’하였습니다.” 하자,</p>
+            <p><persName ref="#yuan_shizu">황제</persName>도 그렇게 생각하여 세자하게 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>을 특진(特進) 상주국(上柱國)에 제수하는 조명을 내리고, <persName ref="#kr_chungryeol">[왕]심(愖)</persName>에게 군사 3천을 거느리고 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 반란에 달려가도록 칙명하였다. <persName>초불화(抄不花)</persName>에게 명하여 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 가서 정벌하게 하였으나, 병으로 가지 못하자 <persName>몽가도(蒙哥都)</persName>를 대신 보내도록 명하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a026">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1269">十月</date>, <persName ref="#yuan_shizu">帝</persName>以<persName ref="#kr_wonjong">禃</persName>、<persName>淐</persName>廢置乃<persName>林衍</persName>所為, 遣中憲大夫兵部侍郎<persName>黑的</persName>、<placeName type="지명">淄萊路</placeName>總管府判官<persName>徐世雄</persName>詔<persName ref="#kr_wonjong">禃</persName>、<persName>淐</persName>、<persName>衍</persName>等以<date>十二月</date>同詣闕下, 面陳情實, 聽其是非。
+        又遣國王<persName>頭輦哥</persName>等率兵壓境, 如踰期不至, 即當窮治首惡, 進兵勦戮。
+        命<persName>趙璧</persName>行中書省于<placeName type="지명">東京</placeName>, 仍詔諭<placeName type="국명" ref="#goryeo">高麗國</placeName>軍民。
+        <date>十一月</date>, <placeName type="국명" ref="#goryeo">高麗</placeName>都統領<persName>崔坦</persName>等以<persName>林衍</persName>作亂, 挈<placeName type="지명">西京</placeName>五十餘城入附。
+        遣斷事官<persName>別同瓦</persName>馳驛於<persName>王綧</persName>、<persName>洪茶丘</persName>所管實科差戶內簽軍至<placeName type="지명">東京</placeName>, 付樞密院, 得三千三百人。
+        <placeName type="국명" ref="#goryeo">高麗</placeName>西京都統<persName>李延齡</persName>乞益兵, 遣<persName>忙哥都</persName>率兵二千赴之。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1269">[지원(至元) 6년(1269)]10월</date>에 <persName ref="#yuan_shizu">황제</persName>는 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>을 폐하고 <persName>[왕]창(淐)</persName>을 세운 것이 <persName>임연(林衍)</persName>의 소행이라 하여 중헌대부(中憲大夫) 병부시랑(兵部侍郞) <persName>흑적(黑的)</persName>과 <placeName type="지명">치래로(淄萊路)</placeName>의 총관부판관(總管府判官) <persName>서세웅(徐世雄)</persName>을 보내, <persName ref="#kr_wonjong">[왕]식(禃)</persName>·<persName>창</persName>·<persName>연</persName> 등이 12월에 함께 대궐에 나아와 면대하여 정실을 진술하여 그 시비를 판결받도록 명하였다. 또 국왕(國王) <persName>두련가(頭輦哥)</persName> 등을 보내 군사를 거느리고 국경에 주둔했다가, 만일 기일이 지나도 오지 않거든 곧바로 주모자를 끝까지 가리고 군대를 전진시켜 모두 도륙하게 하였다.</p>
+            <p><persName>조벽(趙璧)</persName>을 <placeName type="지명">동경(東京)</placeName>의 행중서성(行中書省)에 명하고 이어 조서로 <placeName type="국명" ref="#goryeo">고려</placeName>의 군과 백성을 유시(諭)하였다. <date>11월</date>에 <placeName type="국명" ref="#goryeo">고려</placeName>의 도통령(都統領) <persName>최탄(崔坦)</persName> 등이 <persName>임연</persName>이 난리를 일으킨데 기인하여 <placeName type="지명">서경(西京)</placeName>의 5십여 성을 이끌고 귀부(歸附)하였다. 단사관(斷事官) <persName>별동와(別同瓦)</persName>를 파견, 역마를 달려 <persName>왕준(王綧)</persName>과 <persName>홍다구(洪茶丘)</persName>가 관장하는 지방의 백성들 중 [군인으로] 이름지어진 사람을 모두 징발하여 <placeName type="지명">동경</placeName>의 추밀원(樞密院)에 소속하게 하니 3천 3백명이었다. <placeName type="국명" ref="#goryeo">고려</placeName>의 서경도통(西京道統) <persName>이연령(李延齡)</persName>이 군사를 더 달라고 요청하자, <persName>망가도(忙哥都)</persName>를 보내 군사 2천을 거느리고 가게 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a027">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p>樞密院臣議征<placeName type="국명" ref="#goryeo">高麗</placeName>事。
+        初, <persName>馬亨</persName>以為「<placeName type="국명" ref="#goryeo">高麗</placeName>者, 本<persName>箕子</persName>所封之地, <placeName type="국명" ref="#han">漢</placeName>、<placeName type="국명" ref="#jin">晉</placeName>皆為郡縣。
+        今雖來朝, 其心難測。
+        莫若嚴兵假道, 以取<placeName type="국명" ref="#japan">日本</placeName>為名, 乘勢可襲<placeName type="국명" ref="#goryeo">其國</placeName>, 定為郡縣」。
+        <persName>亨</persName>又言：「今既有釁端, 不宜遣兵伐之。萬一不勝, 上損國威, 下損士卒。彼或上表言情, 宜赦其罪戾, 減其貢獻, 以安撫其民, 庶幾感慕聖化。俟<placeName type="국명" ref="#nansong">南宋</placeName>已平, 彼有他志, 回兵誅之, 亦未晚也。」
+        前樞密院經歷<persName>馬希驥</persName>亦言：「今之<placeName type="국명" ref="#goryeo">高麗</placeName>, 乃古<placeName type="국명" ref="#silla">新羅</placeName>、<placeName type="국명" ref="#baekje">百濟</placeName>、<placeName type="국명" ref="#goguryeo">高句麗</placeName>三國併而為一。大抵藩鎮權分則易制, 諸侯強盛則難臣。驗彼州城軍民多寡, 離而為二, 分治<placeName type="국명" ref="#goryeo">其國</placeName>, 使權侔勢等, 自相維制, 則徐議良圖, 亦易為區處耳。」
+        <persName>黑的</persName>等至<placeName type="국명" ref="#goryeo">其國</placeName>, <persName ref="#kr_wonjong">禃</persName>受詔復位, 遣借禮部侍郎<persName>朴（杰）〔烋〕</persName>從<persName>黑的</persName>等奉表入朝。
+        <date>十二月</date>, 乃親朝京師。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p>추밀원(樞密院)의 신하들이 <placeName type="국명" ref="#goryeo">고려</placeName>의 정벌에 대한 일을 의논하였다.</p>
+            <p>지난날 <persName>마형(馬亨)</persName>이 말하기를, “<placeName type="국명" ref="#goryeo">고려</placeName>는 본래 <persName>기자(箕子)</persName>가 봉해졌던 땅으로 <placeName type="국명" ref="#han">한(漢)나라</placeName> <placeName type="국명" ref="#jin">진(晋)나라</placeName>에서 모두 군(郡)이나 현(縣)으로 삼았었다. 이제 [그들이] 비록 들어와 조회하지만 그들의 마음은 헤아리기가 어렵다. 군사를 잘 무장하여 길을 빌리되 <placeName type="국명" ref="#japan">일본(日本)</placeName>에 쳐들어 간다고 명분을 내세우고는 기회를 틈타 <placeName type="국명" ref="#goryeo">그 나라</placeName>를 습격하여 군·현으로 정하여야 합니다.” 하였다.</p>
+            <p><persName>[마]형</persName>이 다시 말하기를,</p>
+            <p>“오늘날 이미 흔단이 있으니 군사를 보내 그들을 치기에는 마땅치 않습니다. 만에 하나 이기지 못하면, 위로는 나라의 위세가 깍이고 아래로는 군사들만 잃게 됩니다. 저들이 간혹 표문을 올려 [그들의] 진정을 말하고 있으니 그들의 잘못을 사면하여 주시고, 그들의 공헌(貢獻)을 감하여 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 백성을 편안하게 어루만져 주신다면 거의 어지신 덕화에 감격하여 흠모할 것입니다. [그리하여] <placeName type="국명" ref="#nansong">남송(南宋)</placeName>을 평정하고 나서 저들에게 다른 뜻이 있을 때 군사를 돌려 그들을 베어도 또한 늦지 않을 것입니다.”하였다.</p>
+            <p>전(前) 추밀원 경력(經歷) <persName>마희기(馬希驥)</persName>도 역시 말하기를,</p>
+            <p>“오늘날의 <placeName type="국명" ref="#goryeo">고려</placeName>는 곧 옛 <placeName type="국명" ref="#silla">신라(新羅)</placeName>·<placeName type="국명" ref="#baekje">백제(百濟)</placeName>·<placeName type="국명" ref="#goguryeo">고구려(高句麗)</placeName> 세나라를 병합하여 통일된 나라입니다. 대체로 번진(藩鎭)이란 권력이 양분되면 제압하기 쉽고 제후란 강성하면 신하로 두기 어렵습니다.</p>
+            <p>저들 주와 성의 군사와 백성의 많고 적음을 조사하여 이간시켜서 양분되게 하고, <placeName type="국명" ref="#goryeo">그 나라</placeName>를 나누어 다스리게 하되 권력과 세력이 엇비슷하게 하여 자기네들끼리 서로 견제하게 하고, 서서히 좋은 꾀를 의논하면 쉽게 처리할 수 있을 것입니다.” 하였다.</p>
+            <p><persName>흑적(黑的)</persName> 등이 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 이르자 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 조서를 받고 복위하여 차예부시랑(借禮部侍郞) <persName>박휴(朴烋)</persName>를 보내 <persName>흑적</persName> 등을 따라 표문을 받들고 입조(入朝)하였다. <date>12월</date>에 [<persName ref="#kr_wonjong">[왕]식(禃)</persName>이] 친히 경사(京師)에 와서 조회(朝會)하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a028">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1270">七年正月</date>, 遣使言：「比奉詔, 臣已復位, 令從七百人入覲。」
+        詔令從四百人來, 餘留之<placeName type="지명">西京</placeName>。
+        詔<placeName type="지명">西京</placeName>內屬, 改<placeName type="지명">東寧府</placeName>, 畫<placeName type="지명">慈悲嶺</placeName>為界, 以<persName>忙哥都</persName>為安撫使, 佩虎符, 率兵戍其西境。
+        詔諭<placeName type="국명" ref="#goryeo">其國</placeName>僚屬軍民以討<persName>林衍</persName>之故, 其略曰：「朕即位以來, 閔<placeName type="국명" ref="#goryeo">爾國</placeName>久罹兵亂, 冊定爾主, 撤還兵戍, 十年之間, 其所以撫護安全者, 靡所不至。不圖逆臣<persName>林衍</persName>自作弗靖, 擅廢易國<persName ref="#kr_wonjong">王禃</persName>, 脅立安慶公<persName>淐</persName>, 詔令赴闕, 復稽延不出, 豈可釋而不誅？已遣行省率兵東下, 惟<persName>林衍</persName>一身是討。其安慶公<persName>淐</persName>本非得已, 在所寬宥。自餘脅從詿誤, 一無所問。」</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1270">[지원(至元)] 7년(A.D.1270; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 11) 정월</date>에 사신을 보내어,</p>
+            <p>“얼마전에 조서를 받들어 신이 이미 복위하였습니다. 종자 7백명을 데리고 알현할까 합니다.”</p>
+            <p>하자, 조서로 종자 4백명은 들어오고 나머지는 <placeName type="지명">서경(西京)</placeName>에 머무르게 하였다.</p>
+            <p>조서로 <placeName type="지명">서경</placeName>에 예속한 지방을 <placeName type="지명">동녕부(東寧府)</placeName>라 고쳐 <placeName type="지명">자비령(慈悲嶺)</placeName>을 경계긋고, <persName>망가도(忙哥都)</persName>를 안무사(安撫使)로 삼아 호부(虎符)를 차고 군사를 거느려서 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 서쪽 국경을 지키게 하였다. 조서로 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 벼슬아치와 군인 백성들에게 <persName>임연(林衍)</persName>을 토죄하려는 연유를 들어 의유(議諭)하니 그 대략은,</p>
+            <p>“짐이 즉위한 이래로 <placeName type="국명" ref="#goryeo">그대 나라</placeName>가 오랫동안 전쟁에 시달려옴을 민망히 생각하여, <placeName type="국명" ref="#goryeo">그대 나라</placeName>의 군주를 책정하여 주고 지키고 있던 군대도 철수시켰다. 십년 사이 그대들을 편히 해주고 어루만져 줄 수 있는 것들은 [어느 것 하나 힘을] 다하지 아니한 것이 없었다. 뜻밖에 역신 <persName>임연</persName>이 못된 꾀를 내어 제멋대로 국왕 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>을 폐하여 바꾸고 안경공(安慶公) <persName>[왕]창(淐)</persName>을 왕으로 옹립하므로, 조서로 대궐에 나오라고 명령하였으나 다시 세월만 끌고 나오지 아니하고 있으니 어찌 그대로 방치한 채 벌하지 않을 수 있겠는가! 이미 행성(行省)에 [사람을] 보내 군사를 거느리고 동쪽으로 내려가게 하였으나, 이는 <persName>임연</persName> 한사람을 치죄하려 한 것이다. 안경공 <persName>창</persName>은 본래 마지못하여 한 것이었으니 관대히 용서하여 줄 것이요, 그 나머지 협박에 의하여 협조하였거나 속임수에 의하여 따른 사람들에게는 한사람도 문책하지 않겠다.” 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a029">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1270">二月</date>, 遣軍送<persName ref="#kr_wonjong">禃</persName>就國, 詔諭<placeName type="국명" ref="#goryeo">高麗國</placeName>官吏軍民曰：「朕惟臣之事君, 有死無二, 不意<placeName type="국명" ref="#goryeo">爾國</placeName>權臣輒敢擅廢國主。彼既驅率兵衆, 將致爾衆危擾不安, 以汝黎庶之故, 特遣兵護送國<persName ref="#kr_wonjong">王禃</persName>還國, 奠居舊京, 命達魯花赤同往鎮撫, 以靖<placeName type="국명" ref="#goryeo">爾邦</placeName>。惟爾東土之人, 不知為汝之故, 必生疑懼, 爾衆咸當無畏, 按堵如故。已別敕將帥, 嚴戒兵士勿令侵犯。汝或妄動, 汝妻子及汝身當致俘略, 宜審思之。」
+        初, 有旨令<persName>頭輦哥</persName>行省駐<placeName type="지명">西京</placeName>, 而以<persName>忙哥都</persName>、<persName>趙良弼</persName>充安撫使, 與<persName ref="#kr_wonjong">禃</persName>俱入其京；既而復令行省入其王京, 而以<persName>脫（脫）朵兒</persName>充<placeName type="국명" ref="#goryeo">其國</placeName>達魯花赤, 罷安撫司。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1270">[지원(至元) 7년(1270)]2월</date>에 군대를 파견하여 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>을 호송하여 나라에 돌아가게 하고, 조서로 <placeName type="국명" ref="#goryeo">고려</placeName>의 관리와 군민들을 유시(諭)하여,
+      “짐이 생각컨대 신하로 임금을 받드는 데에는 죽어도 두 [마음이] 있어서는 안된다. 뜻밖에 <placeName type="국명" ref="#goryeo">그대 나라</placeName>의 권신이 나라의 군주를 감히 제멋대로 폐하고, 장차 저들은 이미 많은 군사를 몰아 앞으로 그대의 백성을 위험과 소요의 불안에 이르게 하려고 한다. 그대 백성들의 일을 생각하여 특별히 군사를 파견해서 국왕 <persName ref="#kr_wonjong">[왕]식(禃)</persName>을 호송, 환국케하여 옛 도읍에 살게 하고, 다루가치(達魯花赤)에게 명하여 함께 가서 진무하여 <placeName type="국명" ref="#goryeo">그대 나라</placeName>를 안정시키게 하였다. 생각컨대 동방에 사는 그대 백성들은 자신들을 위해서 그러한 줄 모르고 반드시 의구심을 낼 것이나, 그대 백성은 모두가 두려워함이 없이 옛날처럼 편안히 지내는 것이 마땅하다. 이미 별도로 장수에게 조칙(詔勅)하여 군사를 엄히 단속시켜 [백성을] 침범함이 없게 하였다. 너희가 혹 함부로 움직이면 너희 처자와 너희 몸은 당연히 사로잡히고 재물은 빼앗길 것이니 마땅히 잘 생각하여라.” 하였다.</p>
+            <p>과거에 칙지(勅旨)로 <persName>두련가(頭輦哥)</persName> 행성(行省)은 <placeName type="지명">서경(西京)</placeName>에 주둔하고 <persName>망가도(忙哥都)</persName>와 <persName>조양필(趙良弼)</persName>은 안무사(安撫使)에 충원하여 <persName ref="#kr_wonjong">[왕]식(禃)</persName>과 함께 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 수도로 들어가게 하였다. 얼마후 다시 [<persName>두련가</persName>] 행성은 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 수도로 들어가라고 명하고 <persName>탈타아(脫朶兒)</persName>를 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 다루가치에 충원하고 안무사(安撫司)를 폐지하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a030">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1270">四月</date>, <placeName type="지명">東京</placeName>行尚書省軍近<placeName type="지명">西京</placeName>, 遣<persName>徹徹都</persName>等同<persName ref="#kr_wonjong">禃</persName>之臣<persName>鄭子璵</persName>等持省劄召<placeName type="국명" ref="#goryeo">高麗國</placeName>令公<persName>林衍</persName>。
+        使還, 言：「<persName>衍</persName>已死, 子<persName>惟茂</persName>襲令公位。<placeName type="국명" ref="#goryeo">其國</placeName>侍郎<persName>洪文（係）〔系〕</persName>、尚書<persName>宋宗禮</persName>, 殺<persName>惟茂</persName>及<persName>衍</persName>婿<persName>崔宗（玿）〔紹〕</persName>。<persName>惟茂</persName>弟<persName>惟（䄄）〔栶〕</persName>自剄。<persName>衍</persName>黨<persName>裴仲孫</persName>等復集餘衆, 立<persName ref="#kr_wonjong">禃</persName>庶族承化侯為王, 竄入<placeName type="지명">珍島</placeName>。」
+        大軍次王京西關城, 遣人收繫<persName>林衍</persName>妻子。
+        行省與<persName ref="#kr_wonjong">禃</persName>議遷<placeName type="지명">江華島</placeName>居民於王京, 仍宣詔撫綏之, <persName ref="#kr_wonjong">禃</persName>弗從, 至入居其舊京, 始從行省之議。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1270">[지원(至元) 7년(1270)]4월</date>에 <placeName type="지명">동경(東京)</placeName>의 행상서성(行尙書省) 군대를 <placeName type="지명">서경(西京)</placeName>에 접근시키고서, <persName>철철도(徹徹都)</persName> 등을 보내 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>의 신하 <persName>정자여(鄭子璵)</persName> 등과 함께 성(省)의 차자(劄子)를 가지고 <placeName type="국명" ref="#goryeo">고려국</placeName>의 영공(令公) <persName>[임]연(衍)</persName>을 불렀다.</p>
+            <p>사신이 돌아와서,</p>
+            <p>“<persName>임연(林衍)</persName>은 이미 죽고 그의 아들 <persName>유무(惟茂)</persName>가 영공의 자리를 이어받았으나 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 시랑(侍郞) <persName>홍문계(洪文系)</persName>와 상서(尙書) <persName>송종례(宋宗禮)</persName>가 <persName>유무</persName>와 <persName>연</persName>의 사위인 <persName>최종소(崔宗紹)</persName>를 죽이자, <persName>유무</persName>의 아우 <persName>유간(惟栶)</persName>은 자살하였고 <persName>연</persName>의 도당인 <persName>배중손(裵仲孫)</persName> 등은 다시 남은 무리들을 모아, <persName ref="#kr_wonjong">[왕]식(禃)</persName>의 서족인 승화후(承化侯)를 추대하여 왕으로 삼고 <placeName type="지명">진도(珍島)</placeName>로 도망하여 들어갔습니다.”</p>
+            <p>하였다. 대군을 왕경(王京)의 서쪽 성문에 주둔시키고, 사람을 보내 <persName>임연</persName>의 처와 아들들을 체포하였다.</p>
+            <p>행성(行省)은 <persName ref="#kr_wonjong">[왕]식(禃)</persName>에게 <placeName type="지명">강화도(江華島)</placeName>에 살고 있는 백성들을 왕경으로 옮기고 이서 조서를 내려 그들을 무수하자는 의견을 말하였으나, <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 따르지 않다가 옛 서울에 들어와 살게 되자 비로소 행성의 의견을 따랐다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a031">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1270">六月</date>, <persName ref="#kr_wonjong">禃</persName>遣人報有<placeName type="국명" ref="#mongol">朝廷</placeName>逃軍與承化侯者以三別抄軍叛。
+        世子<persName ref="#kr_chungryeol">愖</persName>復言：「叛兵據<placeName type="지명">江華島</placeName>, 宜率軍水陸進擊之。」
+        <persName ref="#kr_wonjong">禃</persName>復報叛兵悉遁去。
+        世子<persName ref="#kr_chungryeol">愖</persName>言：「叛兵劫府庫, 燒圖籍, 逃入海中。」
+        行省使人覘<placeName type="지명">江華島</placeName>中百姓皆空, 島之東南, 相距約四十里, 叛兵乘船候風, 勢欲遁。
+        於是即命<persName>乃顏</persName>率衆追擊之。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1270">[지원(至元) 7년(1270)]6월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 사람을 보내 소식을 전하여,</p>
+            <p>“<placeName type="국명" ref="#mongol">조정</placeName>에서 도망친 군대와 승화후(承化侯)가 삼별초(三別抄)의 군대로 반란을 일으켰다.” 하였다.</p>
+            <p>세자 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>이 다시 말하기를, “반란을 일으킨 군대가 <placeName type="지명">강화도(江華島)</placeName>를 차지하고 있으니, 군대를 이끌고 바다와 육지로 진격하는 것이 마땅할 것입니다.”하였다.</p>
+            <p><persName ref="#kr_wonjong">[왕]식(禃)</persName>이 다시 소식을 전하여, “반란군이 모두 숨어버렸다.” 하였다.</p>
+            <p>세자 <persName ref="#kr_chungryeol">[왕]심(愖)</persName>이 말하기를, “반란군이 창고를 노략질하고 호적을 불사르고서, 섬 속으로 도망하여 들어간 것입니다.” 하였다.</p>
+            <p>행성(行省)이 사람을 시켜 <placeName type="지명">강화도</placeName>를 염탐케 하였더니 백성들이 텅텅비었고, 섬의 동남쪽 약 4십여리 정도 거리에 반란군이 배를 타고 바람을 기다리고 있어 달아나고자 하는 것 같았다. 이에 바로 <persName>내안(乃顔)</persName>에게 명령하여 군사를 이끌고 그들을 추격케 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a032">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1270">七月</date>, 丞相<persName>安童</persName>等言, <persName>頭輦哥</persName>等遣<persName>大托</persName>、<persName>忙古䚟</persName>來言, 令<persName>阿海</persName>領軍一千五百, 屯王京伺察<placeName type="국명" ref="#goryeo">其國</placeName>中。
+        遂以<persName>阿海</persName>為安撫使。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1270">[지원(至元) 7년(1270)]7월</date>에 승상(丞相) <persName>안동(安童)</persName> 등이 말하기를,</p>
+            <p>“<persName>두련가(頭輦哥)</persName> 등이 <persName>대탁(大托)</persName>과 <persName>망고대(忙古䚟)</persName>를 보내와 말하기를 ‘<persName>아해(阿海)</persName>로 하여금 군사 천 5백명을 거느리고 왕경(王京)에 주둔하면서 <placeName type="국명" ref="#goryeo">그 나라</placeName>를 염탐하게 하였다’라고 말하였습니다.” 하였다.</p>
+            <p>드디어 <persName>아해</persName>를 안무사(安撫使)로 삼았다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a033">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1270">十一月</date>, 中書省臣言於<placeName type="국명" ref="#goryeo">高麗</placeName>設置屯田經略司。
+        以<persName>忻都</persName>、<persName>史樞</persName>為<placeName type="지명">鳳州</placeName>等處經略使, 佩虎符, 領軍五千屯田於<placeName type="지명">金州</placeName>；
+        又令<persName>洪茶丘</persName>以舊領民二千屯田, <persName>阿剌帖木兒</persName>為副經略司, 總轄之, 而罷<persName>阿海</persName>軍。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1270">[지원(至元) 7년(1270)]11월</date>에 중서성(中書省)의 신하들이 <placeName type="국명" ref="#goryeo">고려</placeName>에 둔전경략사(屯田經略司)를 설치하자고 말하였다. <persName>흔도(忻都)</persName>와 <persName>사추(史樞)</persName>를 <placeName type="지명">봉주(鳳州)</placeName> 등지의 경략사(經略使)로 삼아 호부(虎符)를 차고 군사 5천을 거느려 <placeName type="지명">금주(金州)</placeName>에 둔전(屯田)케 하고, 또 <persName>홍다구(洪茶丘)</persName>에게 명하여 옛날 거느리던 백성 2천으로 둔전케 하면서, <persName>아라첩목아(阿刺帖木兒)</persName>로 부경략사(副經略司)로 삼아 총괄하게 하고 <persName>아해(阿海)</persName>의 군대를 해산시켰다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a034">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1270">閏十一月</date>, 世子<persName ref="#kr_chungryeol">愖</persName>還。
+        有詔諭<persName ref="#kr_wonjong">禃</persName>以其陪臣<persName>元傅</persName>等妄奏<persName>頭輦哥</persName>國王為頭行省官員數事, 及<placeName type="국명" ref="#goryeo">其國</placeName>私與<placeName type="국명" ref="#nansong">南宋</placeName>、<placeName type="국명" ref="#japan">日本</placeName>交通, 又往年所言括兵造船至今未有成效, 且謂自此以往或先有事<placeName type="국명" ref="#nansong">南宋</placeName>, 或先有事<placeName type="국명" ref="#japan">日本</placeName>, 兵馬、船艦、資糧, 早宜措置。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1270">[지원(至元) 7년(1270)]윤 11월</date>에 세자 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>이 돌아갔다. 조서를 내려 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>의 유시(諭)하되, <placeName type="국명" ref="#goryeo">그 나라</placeName>의 배신(陪臣) <persName>원부(元傅)</persName> 등이 <persName>두련가(頭輦哥)</persName> 국왕이 맡고 있는 행성(行省) 관리의 [잘못] 몇가지를 함부로 말한 것과 <placeName type="국명" ref="#goryeo">그 나라</placeName>가 몰래 <placeName type="국명" ref="#nansong">남송(南宋)</placeName>이나 <placeName type="국명" ref="#japan">일본(日本)</placeName>과 서로 교통한 것, 또 지난해에 말한 바 있는 군사를 모으고 배를 만드는 일이 지금까지 아직 이루어진 실적이 없었음을 말하고, 또 지금 이후로 혹 <placeName type="국명" ref="#nansong">남송</placeName>에 먼저 일이 있든지 <placeName type="국명" ref="#japan">일본</placeName>에 먼저 일이 있든지 병마와 배와 군량을 미리 조치함이 마땅할 것이라고 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a035">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p>是月, 又詔<persName ref="#kr_wonjong">禃</persName>曰：「嚮嘗遣信使通問<placeName type="국명" ref="#japan">日本</placeName>, 不謂執迷固難以善言開諭, 此卿所知。將經略於彼, 敕有司發卒屯田, 為進取之計, 庶免<placeName type="국명" ref="#goryeo">爾國</placeName>他日轉輸之勞。仍遣使持書, 先示招懷。卿其悉心盡慮, 俾贊方略, 期於有成, 以稱朕意。」
+        初, <persName>林衍</persName>之變, 百姓驚擾, 至是下詔撫慰之。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1270">[지원(至元) 7년(1270) 윤 11월]</date> 이 달에 또 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>에게 조서하여,
+      “지난번 사신을 보내 <placeName type="국명" ref="#japan">일본(日本)</placeName>과 통문할 적에 생각지도 않은 [너희가] 혼미한데 집착하여 굳이 어렵다 하였으나 좋은 말로 알아듣도록 타이른 일은 경도 아는 바이오. 앞으로 <placeName type="국명" ref="#japan">그 나라</placeName>를 경략하기 위하여 유사에게 칙명하여 군사를 징발, 둔전(屯田)시켜서 [<placeName type="국명" ref="#goryeo">그 나라</placeName>를] 진취할 계획을 한 것은 후일 <placeName type="국명" ref="#goryeo">그대 나라</placeName>가 군량을 수송하는 노고를 조금이나마 면하게 해줄까 하여서이오. 이에 사신을 보내 조서를 가지고 먼저 [<placeName type="국명" ref="#japan">일본</placeName>]을 부르려는 뜻을 알리니, 경은 마음을 다하고 생각을 다 쏟아 방법과 수단을 도와서 성공이 있기를 기약하여 짐의 뜻에 맞게 하오.” 하였다.</p>
+            <p>지난날 <persName>임연(林衍)</persName>의 변란에 백성들이 놀라고 동요되었는데, 이때에 이르러 조서를 내려 위로하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a036">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1270">十二月</date>, 詔諭<persName ref="#kr_wonjong">禃</persName>送使通好<placeName type="국명" ref="#japan">日本</placeName>, 曰：「朕惟<placeName type="국명" ref="#japan">日本</placeName>自昔通好中國, 實相密邇, 故嘗詔卿導達去使, 講信修睦, 為其疆吏所梗, 竟不獲明諭朕心。後以<persName>林衍</persName>之亂, 故不暇及。今既輯寧<placeName type="국명" ref="#goryeo">爾家</placeName>, 遣少中大夫、祕書監<persName>趙良弼</persName>充國信使, 期於必達。仍以<persName>忽林赤</persName>、<persName>王國昌</persName>、<persName>洪茶丘</persName>將兵送抵海上。比國信使還, 姑令<placeName type="지명">金州</placeName>等處屯駐。所需糧餉, 卿專委官赴彼, 逐近供給, 并鳩集<placeName type="지명">金州</placeName>旁左船艦, 於<placeName type="지명">金州</placeName>需待, 無致稽緩匱乏。」</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1270">[지원(至元) 7년(1270)]12월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>에게 조서로 <placeName type="국명" ref="#japan">일본(日本)</placeName>에 사신을 보내 통호(通好)하도록 유시(諭)하여,
+      “짐이 생각컨대 <placeName type="국명" ref="#japan">일본</placeName>은 옛부터 중국과 통호하여 사실상 서로 지극히 가깝소. 이런 연유로 일찍이 경에게 명하여 그곳에 가는 사신이 도착하도록 인도하여 신의와 화목을 갈고 닦게 하였으나, 완강한 벼슬아치들의 막는 바 되어 끝내 짐의 마음을 밝게 타이르지 못하였소. 그 뒤에 <persName>임연(林衍)</persName>의 내란으로 그 일에 미칠 겨를이 없었소. 이제 <placeName type="국명" ref="#goryeo">그대 나라</placeName>가 이미 안정되었으므로 소중대부(少中大夫) 비서감(祕書監) <persName>조양필(趙良弼)</persName>을 국신사(國信使)에 충원하여 보내 꼭 도착하도록 하오. 인하여 <persName>홀림적(忽林赤)</persName>·<persName>왕국창(王國昌)</persName>·<persName>홍다구(洪茶丘)</persName>로 하여금 군사를 거느리고 해상까지 호송토록 하고, 국신사가 돌아올 즈음까지 <placeName type="지명">금주(金州)</placeName> 등지에 잠시 머무르게 하였으니, 필요한 식량은 경이 전적으로 맡길 관리를 그 곳에 파견하여 가까운 곳으로부터 차차로 공급하도록 하오. 아울러 <placeName type="지명">금주</placeName> 근방의 선박을 모아들여 <placeName type="지명">금주</placeName>의 수요에 대비하되 시일을 지체하여 모자라는 일이 없도록 하오.” 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a037">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1271">八年正月</date>, <persName ref="#kr_wonjong">禃</persName>遣其樞密使<persName>金鍊</persName>奉表入見, 請結婚。
+        安撫使<persName>阿海</persName>略地<placeName type="지명">珍島</placeName>, 與逆黨遇, 多所亡失。
+        中書省臣言諜知<placeName type="지명">珍島</placeName>餘糧將竭, 宜乘弱攻之, 詔不許。
+        <date>二月</date>, 命<persName>忽都答兒</persName>持詔諭<persName>裴仲孫</persName>。
+        <date>三月</date>, <persName>仲孫</persName>乞諸軍退屯, 然後內附, <persName>忻都</persName>未從其請, 有詔諭之。
+        <date>四月</date>, <persName>忻都</persName>言<persName>仲孫</persName>稽留詔使, 負固不服, 乞與<persName>虎林赤</persName>、<persName>王國昌</persName>分道進討, 從之。
+        以討<placeName type="지명">珍島</placeName>諭<persName ref="#kr_wonjong">禃</persName>。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1271">[지원(至元)] 8년(A.D.1271; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 12) 정월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 추밀사(樞密使) <persName>김련(金鍊)</persName>을 보내 표문을 받들고 입견(入見)하여 혼인을 맺기를 청하였다.</p>
+            <p>안무사(安撫使) <persName>아해(阿海)</persName>가 <placeName type="지명">진도(珍島)</placeName>에 쳐들어갔다가 역당과 만나 많은 군사를 잃었다. 중서성(中書省)의 신하들이 말하기를,</p>
+            <p>“첩자들이 알아온 바에 의하여 <placeName type="지명">진도</placeName>의 남은 양식이 곧 다할 것을 알았으니, 약세를 틈타 그들을 공격함이 좋을 것입니다.”하였으나, 조서로 허락하지 않았다.</p>
+            <p><date>2월</date>에 <persName>홀도답아(忽都答兒)</persName>에게 명하여 조서를 가지고 <persName>배중손(裵仲孫)</persName>을 유시(諭)하였다.</p>
+            <p><date>3월</date>에 <persName>중손</persName>이 모든 군대가 현위치에서 퇴각한 뒤에 내부(內附)하기를 요구하였으나, <persName>흔도(忻都)</persName>가 그 청에 따르지 않고 조서를 내려 그를 유시(諭)하였다.</p>
+            <p><date>4월</date>에 <persName>흔도</persName>가 말하기를,</p>
+            <p>“<persName>중손</persName>이 조서를 가지고 간 사신을 오랫동안 머무르게 하면서 험고함을 믿고 항복하지 않으니, 아무쪼록 <persName>호림적(虎林赤)</persName>·<persName>왕국창(王國昌)</persName>과 길을 나눠 전진하여 토벌코자 합니다.” 고 하자, 허락하였다.</p>
+            <p><placeName type="지명">진도</placeName>를 토벌하는 연유를 <persName ref="#kr_wonjong">[왕]식(禃)</persName>에게 유시(諭)하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a038">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1271">五月</date>, <persName>忻都</persName>與<persName>史樞</persName>、<persName>洪茶丘</persName>大敗<placeName type="지명">珍島</placeName>賊, 獲承化侯斬之, 其黨<persName>金通精</persName>走<placeName type="지명">耽羅</placeName>。
+        <date>七月</date>, <persName ref="#kr_wonjong">禃</persName>遣其上將軍<persName>鄭子璵</persName>奉表謝平<placeName type="지명">珍島</placeName>。世子<persName ref="#kr_chungryeol">愖</persName>率其尚書右丞<persName>宋玢</persName>、軍器監<persName>薛公儉</persName>等衣冠胤冑二十八人入侍。
+        <date>八月</date>, <persName>忽林赤</persName>赴鎮邊<placeName type="지명">合浦縣</placeName>屯所。
+        <date>九月</date>, <persName ref="#kr_wonjong">禃</persName>遣其通事別將<persName>徐（稱）〔偁〕</persName>導送宣撫<persName>趙良弼</persName>使<placeName type="국명" ref="#japan">日本</placeName>。
+        <persName ref="#yuan_shizu">帝</persName>遣<persName ref="#kr_chungryeol">愖</persName>還國。
+        <date>十一月</date>, <persName ref="#kr_wonjong">禃</persName>遣其同知樞密院事<persName>李昌慶</persName>奉表謝許婚事。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1271">[지원(至元) 8년(1271)]5월</date>에 <persName>흔도(忻都)</persName>·<persName>사추(史樞)</persName>·<persName>홍다구(洪茶丘)</persName>가 <placeName type="지명">진도(珍島)</placeName>의 도적을 대패시키고, 승화후(承化侯)를 잡아 목베었다. 그의 무리인 <persName>김통정(金通精)</persName>이 <placeName type="지명">탐라(耽羅)</placeName>로 도망하였다.</p>
+            <p><date>7월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 상장군(上將軍) <persName>정자여(鄭子璵)</persName>를 보내 표문을 받들고 <placeName type="지명">진도</placeName>의 평정을 사례하였다. 세자 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 상서우승(尙書右丞) <persName>송빈(宋玢)</persName> 및 군기감(軍器監) <persName>설공검(薛公儉)</persName> 등 벼슬아치들의 맏아들 28명을 거느리고 입시(入侍)하였다. <date>8월</date>에 <persName>홀림적(忽林赤)</persName>이 진변(鎭邊)의 <placeName type="지명">합포현(合浦縣)(마산)</placeName> 둔소(屯所)에 부임하였다.</p>
+            <p><date>9월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 통사별장(通事別將) <persName>서칭(徐偁)</persName>을 보내 선무사(宣撫使) <persName>조양필(趙良弼)</persName>을 인도하여 <placeName type="국명" ref="#japan">일본(日本)</placeName>에 사신으로 보내게 하였다. <persName ref="#yuan_shizu">황제</persName>가 <persName ref="#kr_chungryeol">[왕]심(愖)</persName>을 보내 환국케 하였다. <date>11월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 동지추밀원사(同知樞密院事) <persName>이창경(李昌慶)</persName>을 보내 표문을 받들고 혼인을 허락한 것에 사례하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a039">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1272">九年正月</date>, <persName ref="#kr_wonjong">禃</persName>遣其別將<persName>白琚</persName>偕<persName>張鐸</persName>等十二人奉表入見。
+        世子<persName ref="#kr_chungryeol">愖</persName>以<placeName type="국명" ref="#goryeo">其國</placeName>尚書右丞<persName>宋玢</persName>、<persName>玢</persName>父上將軍<persName>宗禮</persName>討<persName>林惟茂</persName>狀, 言其功于中書省。
+        遣郎中<persName>不花</persName>、<persName>馬璘</persName>使<placeName type="국명" ref="#goryeo">高麗</placeName>, 諭以供戰船輸軍糧事。
+        <date>二月</date>, <persName ref="#kr_wonjong">禃</persName>致書<placeName type="국명" ref="#japan">日本</placeName>, 使通好于朝。
+        <date>六月</date>, 遣<placeName type="지명">西京</placeName>屬城諸達魯花赤及質子<persName>金鎰</persName>等歸國。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1272">[지원(至元)] 9년(A.D.1272; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 13) 정월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 별장(別將) <persName>백거(白琚)</persName>를 보내 <persName>장탁(張鐸)</persName> 등 열두명과 표문을 받들고 입견(入見)하였다. 세자 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 상서우승(尙書右丞) <persName>송빈(宋玢)</persName>과 <persName>빈</persName>의 아버지 상장군(上將軍) <persName>송종례(宋宗禮)</persName>가 <persName>임유무(林惟茂)</persName>를 토벌한 실상으로 그들의 공을 중서성(中書省)에 알렸다.</p>
+            <p>낭중(郎中) <persName>불화(不花)</persName>와 <persName>마린(馬璘)</persName>을 사신으로 <placeName type="국명" ref="#goryeo">고려</placeName>에 보내어 전선(戰船)의 공급과 군량의 수송에 대한 일을 유시(諭)하였다.</p>
+            <p><date>2월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 <placeName type="국명" ref="#japan">일본(日本)</placeName>에 서신을 보내 <placeName type="국명" ref="#mongol">원(元)</placeName>과 통호(通好)하게 하였다. <date>6월</date>에 <placeName type="지명">서경(西京)</placeName>에 속한 성들의 모든 다루가치(達魯花赤)과 인질 <persName>김일(金鎰)</persName> 등을 귀국시켰다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a040">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1273">十年正月</date>, <persName ref="#kr_wonjong">禃</persName>遣其世子<persName ref="#kr_chungryeol">愖</persName>入朝。<date>四月</date>, 經略使<persName>忻都</persName>同<persName>洪茶丘</persName>領兵入海, 攻拔<placeName type="지명">耽羅城</placeName>, 禽<persName>金通精</persName>等, 奉詔誅之。
+        <date>六月</date>, <persName ref="#kr_wonjong">禃</persName>遣其大將軍<persName>金忻</persName>表奏攻破<placeName type="지명">濟州</placeName>。
+        <date>九月</date>, <persName ref="#kr_wonjong">禃</persName>屢言：「<placeName type="국명" ref="#goryeo">小國</placeName>地狹, 比歲荒歉, 其生券軍乞駐<placeName type="지명">東京</placeName>。」
+        詔令營<placeName type="지명">北京</placeName>界, 仍敕<placeName type="지명">東京路</placeName>運米二萬石賑之。
+        達魯花赤<persName>焦天翼</persName>還<placeName type="국명" ref="#mongol">朝</placeName>。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1273">[지원(至元)] 10년(A.D.1273; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 14) 정월</date>에 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 세자 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>을 보내 입조(入朝)하였다. <date>4월</date>에 경략사(經略使) <persName>흔도(忻都)</persName>가 <persName>홍다구(洪茶丘)</persName>와 같이 군사를 거느리고 바다로 들어가, <placeName type="지명">탐라성(耽羅城)</placeName>을 공격하여 빼앗고 <persName>김통정(金通精)</persName> 등을 사로잡아 조서를 받들어 목베었다. <date>6월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 대장군(大將軍) <persName>김흔(金忻)</persName>을 보내 <placeName type="지명">제주(濟州)</placeName>를 공격하여 함락시켰음을 표주(表奏)하였다. <date>9월</date>에 <persName ref="#kr_wonjong">[왕]식(禃)</persName>이 누차 말하기를,</p>
+            <p>“<placeName type="국명" ref="#goryeo">소국</placeName>의 땅이 협소할 뿐 아니라 매년 흉년이 들었으니 생권군(生券軍)을 <placeName type="지명">동경(東京)</placeName>에 주둔시켜 주시기 바랍니다.”</p>
+            <p>하였다. 조서로 <placeName type="지명">북경(北京)</placeName> 지방의 경계에 진영을 두게 하고, 이어 <placeName type="지명">동경로(東京路)</placeName>에서 쌀 2만석을 운반하여 그들을 구휼하도록 조칙(詔勅)하였다. 다루가치(達魯花赤) <persName>초천익(焦天翼)</persName>이 <placeName type="국명" ref="#mongol">조정</placeName>으로 돌아왔다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a041">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1274">十一年正月</date>己卯朔, 宮闕告成, <persName ref="#yuan_shizu">帝</persName>始御正殿, 受皇太子諸王百官朝賀。
+        <persName ref="#kr_wonjong">禃</persName>遣其少卿<persName>李義孫</persName>等入賀。
+        <date>三月</date>, 遣<persName>木速塔八</persName>、<persName>撒木合</persName>持詔使<placeName type="국명" ref="#goryeo">高麗</placeName>簽軍五千六百人助征<placeName type="국명" ref="#japan">日本</placeName>。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1274">[지원(至元)] 11년(A.D.1274; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_wonjong">원종</persName> 15) 정월</date> 초하루 기묘일(己卯日)에 궁궐을 낙성하였다. <persName ref="#yuan_shizu">황제</persName>가 처음으로 정전(正殿)에 나와 황태자와 여러 왕들 그리고 백관들의 조하(朝賀)를 받았다. <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 소경(少卿) <persName>이의손(李義孫)</persName> 등을 보내 하례하였다.</p>
+            <p><date>3월</date>에 <persName>목속탑팔(木速塔八)</persName>과 <persName>살목합(撒木合)</persName>을 보내 조서를 가지고 <placeName type="국명" ref="#goryeo">고려</placeName>의 첨군(簽軍) 5천 6백명으로 하여금 <placeName type="국명" ref="#japan">일본(日本)</placeName>을 정벌하는 것을 돕도록 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a042">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1274">五月</date>, 皇女<persName>忽都魯揭里迷失</persName>下嫁于世子<persName ref="#kr_chungryeol">愖</persName>。
+        <date>七月</date>, 其樞密院副使<persName>奇蘊</persName>奉表告<persName ref="#kr_wonjong">王禃</persName>薨, 命世子<persName ref="#kr_chungryeol">愖</persName>襲爵, 詔諭<placeName type="국명" ref="#goryeo">高麗國</placeName>王宗族及大小官員百姓人等, 其略曰：「國王<persName ref="#kr_wonjong">王禃</persName>存日, 屢言世子<persName ref="#kr_chungryeol">愖</persName>可為繼嗣。今令<persName ref="#kr_chungryeol">愖</persName>襲爵為王。凡在所屬, 並聽節制。」
+        <date>八月</date>, 世子<persName ref="#kr_chungryeol">愖</persName>還至<placeName type="국명" ref="#goryeo">其國</placeName>襲位。<date>九月</date>, 遣其齊安侯<persName>王淑</persName>上表謝恩。<date>十一月</date>, 皇女入京城。<persName ref="#kr_chungryeol">愖</persName>復遣其判閤門事<persName>李信孫</persName>等奉表入謝。<date>十二月</date>, 以<persName>黑的</persName>為<placeName type="국명" ref="#goryeo">高麗</placeName>達魯花赤, <persName>李益</persName>受代還。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1274">[지원(至元) 11년(1274)]5월</date>에 황녀 <persName>홀도로게리미실(忽都魯揭里迷失;제국대장공주)</persName>이 세자 <persName ref="#kr_chungryeol">[왕]심(愖)</persName>에게 하가하였다. <date>7월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 추밀원부사(樞密院副使) <persName>기온(奇蘊)</persName>이 표문을 받들어 왕 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>의 훙서(薨逝)를 아뢰었다. 세자 <persName ref="#kr_chungryeol">[왕]심(愖)</persName>에게 명하여 작위를 습봉하게 하고, <placeName type="국명" ref="#goryeo">고려</placeName> 국왕의 종실 및 대소 관원과 백성들에게 유시(諭)하니, 그 대략은,</p>
+            <p>“국왕 <persName ref="#kr_wonjong">왕식(王禃)</persName>이 살아 생전에 세자 <persName ref="#kr_chungryeol">[왕]심(愖)</persName>이 왕위를 이을만 하다고 누차 말하였었다. 이제 <persName ref="#kr_chungryeol">[왕]심(愖)</persName>으로 하여금 작위를 습봉케 하여 왕으로 삼았으니 소속되는 모든 사람들은 모두 절제(節制)를 받도록 하라.” 하였다.</p>
+            <p><date>8월</date>에 세자 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 돌아가 왕위를 습봉하였다. <date>9월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName> 제안후(齊安侯) <persName>왕숙(王淑)</persName>을 보내 표문을 올려 사은하였다. <date>11월</date>에 황녀가 [<placeName type="국명" ref="#goryeo">그 나라</placeName>의] 서울에 도착하였다. <persName ref="#kr_chungryeol">[왕]심(愖)</persName>이 다시 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 판합문사(判閤門事) <persName>이신손(李信孫)</persName> 등을 보내 표문을 받들고 들어와 사례하였다. <date>12월</date>에 <persName>흑적(黑的)</persName>을 <placeName type="국명" ref="#goryeo">고려</placeName>의 다루가치(達魯花赤)로 삼고 <persName>이익(李益)</persName>은 교체되어 돌아오게 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a043">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1275">十二年七月</date>, <persName>黑的</persName>還<placeName type="국명" ref="#mongol">朝</placeName>。
+        <date>十一月</date>, 遣使諭<persName ref="#kr_chungryeol">愖</persName>改官職名號, <persName ref="#kr_chungryeol">愖</persName>遣其帶方侯<persName>王澂</persName>率衣冠子弟二十人入侍。
+        以<persName>石抹天衢</persName>充副達魯花赤。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1275">[지원(至元)] 12년(A.D.1275; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 1) 7월</date>에 <persName>흑적(黑的)</persName>이 <placeName type="국명" ref="#mongol">조정</placeName>으로 돌아왔다. <date>11월</date>에 사신을 보내 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>에게 관직(官職)의 이름을 바꾸라고 유시(諭)하였다. <persName ref="#kr_chungryeol">[왕]심(愖)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 대방후(帶方侯) <persName>왕징(王澂)</persName>을 보내 벼슬아치들의 자제 2십명을 데리고 입시(入侍)하였다.</p>
+            <p><persName>석말천구(石抹天衢)</persName>를 부다루가치(副達魯花赤)에 임명하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a044">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1276">十三年七月</date>, <persName ref="#kr_chungryeol">愖</persName>遣其僉議中贊<persName>金方慶</persName>奉表賀平<placeName type="국명" ref="#nansong">宋</placeName>。
+        <date>十一月</date>, <persName ref="#kr_chungryeol">愖</persName>遣其判祕書寺事<persName>朱悅</persName>奉表, 奏改名<persName ref="#kr_chungryeol">（睶）〔賰〕</persName>。
+        <date when="1277">十四年正月</date>, <persName>金方慶</persName>等為亂, 命<persName ref="#kr_chungryeol">愖</persName>治之, 仍命<persName>忻都</persName>、<persName>洪茶丘</persName>飭兵禦備。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1276">[지원(至元)] 13년(A.D.1276; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 2) 7월</date>에 <persName ref="#kr_chungryeol">[왕]심(愖; 충렬왕)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 첨의중찬(僉議中贊) <persName>김방경(金方慶)</persName>을 보내 표문을 받들어 <placeName type="국명" ref="#nansong">송(宋)</placeName>의 평정을 하례하였다. <date>11월</date>에 <persName ref="#kr_chungryeol">[왕]심(愖)</persName>이 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 을 보내 표문을 받들어 이름을 <persName ref="#kr_chungryeol">춘(賰)</persName>으로 고쳤다고 아뢰었다.</p>
+            <p><date when="1277">[지원(至元)] 14년(A.D.1277; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 3) 정월</date>에 <persName>김방경</persName> 등이 반란을 일으켰다. <persName ref="#kr_chungryeol">[왕]춘(賰)</persName>에게 명하여 그들을 다스리게 하고, 이에 <persName>흔도(忻都)</persName>와 <persName>홍다구(洪茶丘)</persName>에게 명하여 군사를 단속하여 방비하게 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a045">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1278">十五年一月</date>, <persName ref="#kr_chungryeol">（睶）〔賰〕</persName>以達魯花赤<persName>石抹天衢</persName>秩滿未代, 請復留三年, 從之。
+        東征元帥府上言：「以<placeName type="국명" ref="#goryeo">高麗</placeName>侍中<persName>金方慶</persName>與其子<persName>㥅</persName>、<persName>愃</persName>、<persName>恂</persName>, 婿<persName>趙（卞）〔抃〕</persName>等, 陰養死士四百人, 匿鎧仗器械, 造戰艦, 積糧餉, 欲謀作亂, 捕方慶等按驗得實, 已流諸海島。然<placeName type="국명" ref="#goryeo">高麗</placeName>初附, 民心未安, 可發征<placeName type="국명" ref="#japan">日本</placeName>還卒二千七百人, 置長吏, 屯<placeName type="지명">忠清</placeName>、<placeName type="지명">全羅</placeName>諸處, 鎮撫外夷, 以安其民；復令士卒備牛畜耒耜, 為來歲屯田之計。」
+        <date>七月</date>, 改鑄駙馬<placeName type="국명" ref="#goryeo">高麗</placeName>王印賜<persName ref="#kr_chungryeol">（睶）〔賰〕</persName>。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1278">[지원(至元)] 15년(A.D.1278; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 4) 정월</date>에 <persName ref="#kr_chungryeol">[왕]춘(賰; 충렬왕)</persName>이 다루가치(達魯花赤) <persName>석말천구(石抹天衢)</persName>의 임기가 찼으나 아직 교체되지 않고 있으니, 다시 3년을 유임시켜 줄 것을 청하므로 허락하였다.</p>
+            <p>동정원수부(東征元帥府)에서 상언하기를,</p>
+            <p>“<placeName type="국명" ref="#goryeo">고려</placeName> 시중(侍中) <persName>김방경(金方慶)</persName>이 그의 아들 <persName>[김]흔(㥅)</persName>·<persName>[김]훤(愃)</persName>·<persName>[김]순(恂)</persName>과 사위 <persName>조변(趙抃)</persName> 등과 비밀리에 결사대 4백명을 양성하고, 갑옷과 병장기 등의 무기를 감추어 두고, 전함을 만들고 군량을 쌓아 반란을 일으키려 꾀하였으나, <persName>방경</persName> 등을 체포하여 증거를 조사하여 사실임을 밝혀서 이미 섬으로 유배시켰습니다.</p>
+            <p>그러나 <placeName type="국명" ref="#goryeo">고려</placeName>가 방금 <placeName type="국명" ref="#mongol">우리</placeName>에게 항복하여 아직 민심이 안정되지 않았으니, <placeName type="국명" ref="#japan">일본(日本)</placeName>을 정벌하러 떠났다 돌아온 2천 7백명을 징발하여 [다스릴] 장리(長吏)를 임명하고, <placeName type="지명">충청(忠淸)</placeName>·<placeName type="지명">전라(全羅)</placeName>의 여러 곳에 둔전(屯田)케 하여 외이를 진무, 백성들을 안정시키고, 다시 병사들에게 명하여 소와 농기구를 준비하게 하여 내년의 둔전에 대한 계획을 삼았으면 합니다.”하였다.</p>
+            <p><date>7월</date>에 부마(駙馬) <placeName type="국명" ref="#goryeo">고려</placeName>왕(王)의 인(印)을 다시 주조하여 <persName ref="#kr_chungryeol">[왕]춘(賰)</persName>에게 하사하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a046">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1279">十六年正月</date>, 敕<placeName type="국명" ref="#goryeo">其國</placeName>置<placeName type="지명">大灰艾州</placeName>、<placeName type="지명">東京</placeName>、<placeName type="지명">柳石</placeName>、<placeName type="지명">孛落</placeName>四驛。
+        <date when="1280">十七年五月</date>, <persName ref="#kr_chungryeol">（睶）〔賰〕</persName>以民饑, 乞貸糧萬石, 從之。
+        <date>七月</date>, 以<placeName type="국명" ref="#goryeo">其國</placeName>初置驛站, 民乏食, 命給糧一歲, 仍禁使臣往來勿求索飲食。
+        <date>十月</date>, 加<persName ref="#kr_chungryeol">（睶）〔賰〕</persName>開府儀同三司、中書左丞相、行中書省事。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1279">[지원(至元)] 16년(A.D.1279; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 5) 정월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 명하여 <placeName type="지명">대회애주(大灰艾州)</placeName>·<placeName type="지명">동경(東京)</placeName>·<placeName type="지명">유석(柳石)</placeName>·<placeName type="지명">패락(孛落)</placeName>에 사역(四驛)을 두었다.</p>
+            <p><date when="1280">[지원(至元)] 17년(A.D.1280; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 6) 5월</date>에 <persName ref="#kr_chungryeol">[왕]춘(賰; 충렬왕)</persName>이 백성들이 굶주린다면서 양식 만섬을 빌려줄 것을 청하므로 허락하였다. <date>7월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 역참(驛站)을 처음으로 두었는데, 백성들의 식량이 떨어졌으므로 한해의 양식을 주라고 명하여, 이어 사신의 왕래에 음식을 요구하지 말도록 금하였다.</p>
+            <p><date>10월</date>에 <persName ref="#kr_chungryeol">[왕]춘(賰)</persName>에게 개부의동삼사(開府儀同三司) 중서좌승상(中書左丞相) 행중서성사(行中書省事)의 벼슬을 더하여 주었다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a047">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1281">十八年二月</date>, <persName ref="#kr_chungryeol">（睶）〔賰〕</persName>言本國必闍赤不諳行移文字, 請除郎中員外各一員以為參佐。<persName ref="#kr_chungryeol">（睶）〔賰〕</persName>又請易宣命職銜, 增駙馬字, 從之。
+        <date>六月</date>, <persName ref="#kr_chungryeol">（睶）〔賰〕</persName>言本國置驛四十, 民畜凋弊。
+        敕併為二十站, 仍給馬價八百錠。
+        <date>八月</date>, 陞其僉議府為從三品。
+        <date>十一月</date>, <placeName type="지명">金州</placeName>等處置鎮邊萬戶府, 以控制<placeName type="국명" ref="#japan">日本</placeName>。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1281">[지원(至元)] 18년(A.D.1281; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 7) 2월</date>에 <persName ref="#kr_chungryeol">[왕]춘(賰; 충렬왕)</persName>이 말하기를,</p>
+            <p>“본국의 필도치(必闍赤)는 행이(行移) 서식을 알지 못하니, 낭중(郎中)과 원외랑(員外郞) 각 1명을 제수하여 참좌(參佐)로 삼아주시길 청합니다.” 하였고, <persName ref="#kr_chungryeol">[왕]춘(賰)</persName>이 또 선명(宣命)한 직함에 부마(駙馬) 글자를 넣어달라고 청하자 허락하였다.</p>
+            <p><date>6월</date>에 <persName ref="#kr_chungryeol">[왕]춘(賰)</persName>이 본국에 역(驛) 4십개를 두면서 백성들의 살림이 피폐하여졌다고 말하자, 조칙(詔勅)으로 합병하여 2십개의 참(站)으로 만들고, 이어 말값으로 8백정(錠)을 주었다. <date>8월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 첨의부(僉議府)를 높여 종삼품(從三品)으로 만들었다. <date>11월</date>에 <placeName type="지명">금주(金州)</placeName> 등지에 진변만호부(鎭邊萬戶府)를 두어 <placeName type="국명" ref="#japan">일본(日本)</placeName>을 제어케 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a048">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1282">十九年正月</date>, <persName ref="#kr_chungryeol">（睶）〔賰〕</persName>以<placeName type="국명" ref="#japan">日本</placeName>寇其邊海郡邑, 燒居室掠子女而去, 請發<persName>闍里帖木兒</persName>麾下<placeName type="국명" ref="#mongol">蒙古</placeName>軍五百人戍<placeName type="지명">金州</placeName>, 又從之。
+        <date when="1283">二十年五月</date>, 立征東行中書省, 以<placeName type="국명" ref="#goryeo">高麗國</placeName>王與<persName>阿塔海</persName>共事。
+        <date when="1291">二十八年五月</date>, 以<persName ref="#kr_chungryeol">（睶）〔賰〕</persName>子<persName ref="#kr_chungseon">謜</persName>為世子, 授特進、上柱國, 賜銀印。
+        <date>十月</date>, 以<placeName type="국명" ref="#goryeo">其國</placeName>饑, 給以米二十萬斛。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1282">[지원(至元)] 19년(A.D.1282; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 8) 정월</date>에 <persName ref="#kr_chungryeol">[왕]춘(賰; 충렬왕)</persName>이,</p>
+            <p>“<placeName type="국명" ref="#japan">일본(日本)</placeName>이 <placeName type="국명" ref="#goryeo">저희 나라</placeName>의 해변 지방을 노략질하여 집을 불태우고 백성들을 잡아가니, <persName>도리첩목아(闍里帖木兒)</persName> 휘하의 <placeName type="국명" ref="#mongol">몽고</placeName> 군대 5백명으로 <placeName type="지명">금주(金州)</placeName>를 지키게 하여 주십시요.” 하므로 또 그 말을 따랐다.</p>
+            <p><date when="1283">[지원(至元)] 20년(A.D.1283; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 9) 5월</date>에 정동행중서성(征東行中書省)을 세우고 <placeName type="국명" ref="#goryeo">고려</placeName>의 국왕과 <persName>아탑해(阿塔海)</persName>가 함께 정사를 보게 하였다.</p>
+            <p><date when="1291">[지원(至元)] 28년(A.D.1291; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 17) 5월</date>에 <persName ref="#kr_chungryeol">[왕]춘(賰)</persName>의 아들 <persName ref="#kr_chungseon">[왕]원(謜; 충선왕)</persName>을 세자로 삼아 특진(特進) 상주국(上柱國)에 제수하고 은인(銀印)을 하사하였다. <date>10월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>에 기근이 들어 쌀 2십만 섬을 주었다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a049">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1293">三十年二月</date>, <persName ref="#kr_chungryeol">（睶）〔賰〕</persName>遣使入奏, 復更名<persName ref="#kr_chungryeol">昛</persName>, 及乞功臣號。
+        制曰：「特進、上柱國、開府儀同三司、征東行中書省左丞相、駙馬<placeName type="국명" ref="#goryeo">高麗</placeName>王<persName ref="#kr_chungryeol">昛</persName>, 世守王爵, 選尚我家。載旌藩屏之功, 宜示褒嘉之寵。可賜號推忠宣力定遠功臣, 餘如故。益懋厥勳, 對揚休命。」
+        <date>十一月</date>, <persName ref="#kr_chungryeol">昛</persName>入朝。
+        <date when="1296"><persName ref="#yuan_chengzong">成宗</persName>元貞二年七月</date>, 陞其僉議司為二品。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1293">[지원(至元)] 30년(A.D.1293; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 19) 2월</date>에 <persName ref="#kr_chungryeol">[왕]춘(賰; 충렬왕)</persName>이 사신을 보내어 다시 이름을 <persName ref="#kr_chungryeol">거(昛; 충렬왕)</persName>라 바꾼 것을 아뢰고 공신(功臣) 칭호를 요청하였다. 제서(制書)로,</p>
+            <p>“특진(特進) 상주국(上柱國) 개부의동삼사(開府儀同三司) 정동행중서성좌승상(征東行中書省左丞相) 부마(駙馬) <placeName type="국명" ref="#goryeo">고려</placeName>왕(王) <persName ref="#kr_chungryeol">[왕]거(昛)</persName>는 대대로 왕의 작위를 지켜 내 집안의 [사위에까지] 선택되었소. 번병(藩屛)으로서의 공이 드러났으니 표창하는 은총을 보임이 마땅하오. 이에 추충선력정원공신(推忠宣力定遠功臣)의 작호를 주고 나머지 [작위는] 예전과 같소. 더욱 공훈에 힘써 나의 명을 국민에게 잘 선양하오.” 하였다.</p>
+            <p><date>11월</date>에 <persName ref="#kr_chungryeol">[왕]거(昛)</persName>가 입조(入朝)하였다.</p>
+            <p><date when="1296"><persName ref="#yuan_chengzong">성종(成宗)</persName> 원정(元貞) 2년(A.D.1296; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 22) 7월</date>에 <placeName type="국명" ref="#goryeo">그 나라</placeName>의 첨의사(僉議司)를 높여 이품(二品)[아문;衙門]으로 삼았다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a050">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1297">大德元年十一月</date>, 封<persName ref="#kr_chungryeol">昛</persName>為逸壽王, 以世子<persName ref="#kr_chungseon">謜</persName>為<placeName type="국명" ref="#goryeo">高麗</placeName>王, 從所請也。
+        <date when="1298">二年七月</date>, 中書省臣奏<persName ref="#kr_chungseon">謜</persName>有罪當廢, 復以其父<persName ref="#kr_chungryeol">昛</persName>為王。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1297">대덕(大德) 원년(A.D.1297; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 23) 11월</date>에 <persName ref="#kr_chungryeol">[왕]거(昛; 충렬왕)</persName>를 일수왕(逸壽王)에 봉하고 세자 <persName ref="#kr_chungseon">[왕]원(謜; 충선왕)</persName>을 <placeName type="국명" ref="#goryeo">고려</placeName>의 왕으로 삼으니, 요청한 바에 따른 것이다.</p>
+            <p><date when="1298">[대덕] 2년(A.D.1298; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 24) 7월</date>에 중서성(中書省)의 신하들이 <persName ref="#kr_chungseon">[왕]원(謜)</persName>에게 죄가 있으니 마땅히 폐해야 할 것이라고 아뢰자, 다시 그의 아버지인 <persName ref="#kr_chungryeol">[왕]거(昛)</persName>를 왕으로 삼았다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a051">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1299">三年正月</date>, <persName ref="#kr_chungryeol">昛</persName>遣使入貢。
+        丞相<persName>完澤</persName>等言：「<persName ref="#yuan_shizu">世祖</persName>時, 或言<placeName type="국명" ref="#goryeo">高麗</placeName>僭設省、院、臺, 有旨罷之, <placeName type="국명" ref="#goryeo">其國</placeName>遂改立僉議府、密直司、監察司。今<persName ref="#kr_chungseon">謜</persName>加其臣<persName>趙仁規</persName>司徒、司空、侍中之職。又<persName ref="#kr_chungryeol">昛</persName>給<persName>仁規</persName>赦九死奬諭文書。又擅寫<placeName type="국명" ref="#mongol">皇朝</placeName>帝系, 及自造曆, 加其女為令妃。又立資政院, 以<persName>崔冲紹</persName>為興祿大夫。又嘗奉太后旨, 公主與<persName ref="#kr_chungseon">謜</persName>兩位下怯薛䚟合併為一。<persName ref="#kr_chungseon">謜</persName>不奉旨。<persName ref="#kr_chungseon">謜</persName>又擅殺千戶<persName>金呂</persName>而以其金符給宦者<persName>朮合兒</persName>。又<persName>仁規</persName>進女侍<persName ref="#kr_chungseon">謜</persName>, 有巫蠱事。今乞將<persName>仁規</persName>、<persName>冲紹</persName>發付<placeName type="지명">京兆</placeName>、<placeName type="지명">鞏昌</placeName>兩路安置, 不得他適。<persName ref="#kr_chungryeol">昛</persName>行事不法, <persName ref="#kr_chungseon">謜</persName>年少妄殺無辜, 乞降詔戒飭。」
+        <persName ref="#yuan_chengzong">帝</persName>命杖<persName>仁規</persName>、<persName>冲紹</persName>而遣之。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1299">[대덕(大德)] 3년(A.D.1299; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 25) 정월</date>에 <persName ref="#kr_chungryeol">[왕]거(昛; 충렬왕)</persName>가 사신을 보내 입공(入貢)하였다. 승상(丞相) <persName>완택(完澤)</persName> 등이 말하기를,</p>
+            <p>“<persName ref="#yuan_shizu">세조(世祖)</persName> 때에 어떤 사람이 <placeName type="국명" ref="#goryeo">고려</placeName>에서 참람되게 성(省)·원(院)·대(臺)를 설치하였다고 말하므로 조서를 내려 폐지하게 하자, <placeName type="국명" ref="#goryeo">그 나라</placeName>에서는 마침내 첨의부(僉議府)·밀직사(密直司)·감찰사(監察司)로 이름을 고쳐 설치하였습니다. 지금 <persName ref="#kr_chungseon">[왕]원(謜; 충선왕)</persName>이 그의 신하인 <persName>조인규(趙仁規)</persName>에게 사도(司徒)·사공(司空)·시중(侍中)의 관직을 더하여 주었고, 또 <persName ref="#kr_chungryeol">[왕]거(昛)</persName>는 <persName>인규</persName>에게 죽을 죄를 아홉번이나 용서하여 주겠다는 장려의 문서를 주었습니다. 또 [<persName>인규</persName>는] 멋대로 <placeName type="국명" ref="#mongol">황조</placeName> 제왕의 세계를 베끼고 역서를 만들기까지 하였으며, 그의 딸을 높여 영비(令妃)로 만들었습니다. 또 자정원(資政院)을 세워 <persName>최충소(崔冲紹)</persName>를 흥록대부(興祿大夫)로 삼았습니다. 또 지난달 황태후의 뜻을 받들어 공주와 <persName ref="#kr_chungseon">[왕]원(謜)</persName> 두분에게 딸린 겁설대(怯薛䚟)를 하나로 합병하게 하였으나 <persName ref="#kr_chungseon">[왕]원(謜)</persName>은 명을 받들지 않았습니다. <persName ref="#kr_chungseon">[왕]원(謜)</persName>이 또 천호(千戶) <persName>김려(金呂)</persName>를 마음대로 죽이고 [<persName>김려</persName>의] 금부(金符)를 환관인 <persName>술합아(朮合兒)</persName>에게 주어버렸습니다.</p>
+            <p>또 <persName>인규</persName>는 딸을 <persName ref="#kr_chungseon">[왕]원(謜)</persName>에게 바쳐 모시게 하고서 [공주를] 저주하는 일까지 저질렀습니다. 이제 <persName>인규</persName>와 <persName>충소</persName>를 붙잡아서 <placeName type="지명">경조(京兆)</placeName>와 <placeName type="지명">공창(鞏昌)</placeName>의 양로에 보내어 안치(安置)하고서 다른 곳에 가지 못하게 하십시오. <persName ref="#kr_chungryeol">[왕]거(昛)</persName>는 하는 일이 옳지 못하고 <persName ref="#kr_chungseon">[왕]원(謜)</persName>은 나이가 어려 죄없는 사람을 함부로 죽이니, 아무쪼록 조서를 내려 경계를 하십시오.” 하였다.</p>
+            <p><persName ref="#yuan_chengzong">황제</persName>가 <persName>인규</persName>와 <persName>충소</persName>를 장형(杖刑)에 처하고, 돌려보내도록 명하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a052">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1299">二月</date>, 詔諭<persName ref="#kr_chungryeol">昛</persName>并闔境臣民：「自今以始, 勉遵守國之規, 益謹畏天之戒。凡在官者, 各勤乃事, 協力匡贊, 毋蹈前非, 自干刑憲。緇黃士庶, 各安其業。」</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1299">[대덕(大德) 3년(1299)]2월</date>에 <persName ref="#kr_chungryeol">[왕]거(昛; 충렬왕)</persName>와 온 나라 백성에게 유시(諭)하니,</p>
+            <p>“지금부터 시작하여 힘써서 나라의 법규를 준수하고, 하늘의 경계를 더욱 조심하고 두려워하라. 모든 벼슬아치들은 각기 자기의 맡은 바 일을 부지런히 하고 힘을 합하여 바르게 도울 것이며, 지난날의 잘못을 답습하여 스스로 형헌(刑憲)을 범하지 말라. 승려나 도가(道家)·사류(士類)·서인(庶人)들도 각기 자기의 생업에 안분(安分)하라.” 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a053">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1299">五月</date>, <persName>哈散</persName>使<placeName type="국명" ref="#goryeo">高麗</placeName>還, 言<persName ref="#kr_chungryeol">昛</persName>不能服其衆, <placeName type="국명" ref="#mongol">朝廷</placeName>宜遣官共理之。
+        遂復立征東行省, 命<persName>闊里吉思</persName>為<placeName type="국명" ref="#goryeo">高麗</placeName>行省平章政事。
+        <date>九月</date>, <persName ref="#kr_chungryeol">昛</persName>遣使入貢, 以<placeName type="국명" ref="#mongol">朝廷</placeName>增置行省, 上表陳情, 其略言：「累世有勤王之功, 凡八十餘年, 歲修職貢。嘗以世子入侍, 得聯婚帝室, 遂為甥舅, 實感至恩。使<placeName type="국명" ref="#goryeo">小國</placeName>不替祖風, 永修侯職, 是所望也。」</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1299">[대덕(大德) 3년(1299)]5월</date>에 <persName>합산(哈散)</persName>이 <placeName type="국명" ref="#goryeo">고려</placeName>에 사신으로 갔다 돌아와서 말하기를,</p>
+            <p>“<persName ref="#kr_chungryeol">[왕]거(昛; 충렬왕)</persName>가 <placeName type="국명" ref="#goryeo">그나라</placeName>의 백성들을 복종시키지 못하니 <placeName type="국명" ref="#mongol">조정</placeName>에서 관리를 파견하여 함께 다스리게 함이 옳을 듯 합니다.” 하였다.</p>
+            <p>드디어 다시 정동행성(征東行省)을 설치하고 <persName>활리길사(闊里吉思)</persName>에게 명하여 <placeName type="국명" ref="#goryeo">고려</placeName>의 행성평장정사(行省平章政事)로 삼았다. <date>9월</date>에 <persName ref="#kr_chungryeol">[왕]거(昛)</persName>가 사신을 보내 입공(入貢)하고, <placeName type="국명" ref="#mongol">조정</placeName>에서 행성(行省)을 늘려둔 것을 들어 표문을 올려 진정(陳情)하니, 그 대략은,</p>
+            <p>“여러대에 근왕(勤王)의 공이 있어서 모두 80여년 동안 해마다 직공(職貢)을 닦았습니다. 일찍이 세자가 입시(入侍)하여 제실(帝室)과 연거푸 혼인을 맺어 드디어 장인과 사위가 되었으니 참으로 지극한 은혜에 감격하였습니다. <placeName type="국명" ref="#goryeo">소국</placeName>으로 하여금 조선(祖先)으로부터 내려오는 풍습을 폐하지 않고, 길이 제후(諸侯)의 직책을 닦게 하여 주심을 바라는 바입니다.” 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a054">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1300">四年二月</date>, 征東行省平章<persName>闊里吉思</persName>言：「<placeName type="국명" ref="#goryeo">高麗國</placeName>王自署官府三百五十八所, 官四千五十五員, 衣食皆取之民, 復苛征之。又其大會, 王曲蓋、龍扆、警蹕, 諸臣舞蹈山呼, 一如朝儀, 僭擬過甚。」
+        遣山東宣慰使<persName>塔察兒</persName>、刑部尚書<persName>王泰亨</persName>齎詔諭之, 使釐正以聞。
+        <date>三月</date>, <persName>闊里吉思</persName>復上言：「僉議司官不肯供報民戶版籍、州縣疆界。本國橫科暴斂, 民少官多, 刑罰不一, 若止依本俗行事, 實難撫治。」</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1300">[대덕(大德)] 4년(A.D.1300; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 26) 2월</date>에 정동행성평장(征東行省平章) <persName>활리길사(闊里吉思)</persName>가 말하기를,</p>
+            <p>“<placeName type="국명" ref="#goryeo">고려국</placeName>의 왕이 스스로 설치한 관청이 3백 5십 8개소이고, 벼슬아치는 4천 5십 5명입니다. 그들은 옷과 밥을 모두 백성에게서 취하면서 다시 가혹하게 세금을 거둡니다. 또 그들의 큰 모임엔 왕은 손잡이가 굽은 해가리개(曲蓋)와, 용을 그린 병풍(龍扆)과 거동할 땐 사람들이 다니지 못하게 하고(警蹕), 여러 신하들은 춤을 추며 만세를 불러 한결같이 [<placeName type="국명" ref="#mongol">원</placeName>]조정의 의례와 같이하여 참람됨이 너무 심합니다.”</p>
+            <p>하자, 산동선위사(山東宣慰使) <persName>탑찰아(塔察兒)</persName>와 형부상서(刑部尙書) <persName>왕태형(王泰亨)</persName>을 보내 조서를 가지고 그들을 유시(諭)하여 바르게 고치고서 보고하도록 하였다.</p>
+            <p><date>3월</date>에 <persName>활리길사</persName>가 다시 상언하여,</p>
+            <p>“첨의사(僉議司)의 관리가 백성들의 호적과 주(州)·현(縣)의 경계를 잘 보고하려 들지 않으며, 본국에서 함부로 과세하여 사정없이 거두어 들이고 있습니다. 백성의 수는 적고 관리의 수는 많으며 형벌이 일정치 않으니, 본래의 풍속대로 일을 하게 놔둔다면 참으로 쓰다듬어 다스리기가 어렵습니다.”하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a055">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><date when="1301">五年二月</date>, 為<persName ref="#kr_chungryeol">昛</persName>罷行省官, 有詔諭<persName ref="#kr_chungryeol">昛</persName>。
+        秋<date>七月</date>, <persName ref="#kr_chungryeol">昛</persName>上表言：「昔居海島時, 嘗用山呼, 後改呼千秋。今既奉明詔, 一切皆罷。又革官府九十餘所, 汰官吏二百七十餘員。他如雜徭病民、馹騎煩擾驛傳者, 亦皆省之。」
+        詔曰：「卿其諭朕意, 所言當始終行之, 或有不然, 寧不羞懼？」</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><date when="1301">[대덕(大德)] 5년(A.D.1301; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 27) 2월</date>에 <persName ref="#kr_chungryeol">[왕]거(昛; 충렬왕)</persName>를 위해서 행성관(行省官)을 폐지하고 조서로 <persName ref="#kr_chungryeol">[왕]거(昛)</persName>를 유시(諭)하였다. 가을 <date>7월</date>에 <persName ref="#kr_chungryeol">[왕]거(昛)</persName>가 표문을 올려,</p>
+            <p>“옛날 섬에서 거주할 때 일찍이 만세를 불렀었으나, 뒤에 고쳐서 천추(千秋)를 불렀습니다. 이제 밝으신 조서를 받들고서 일체를 모두 폐지하였습니다. 또 관청 9십여개소를 혁파하고 관리 2백 7십여명을 파면시켰습니다. 기타 백성들을 괴롭히는 여러 가지 부역과 번잡하게 많은 역참(驛站)도 모두 폐지하였습니다.”하였다.</p>
+            <p>이에 조서로, “경(卿)은 짐(朕)의 뜻을 깨달아 말한 바를 처음부터 끝가지 당연히 시행하여야 하오. 혹시라도 그렇게 하지 않으면 어찌 수모와 두려움을 받지 않겠는가?” 하였다.</p>
+        
+      </div>
+    </body>
+  </text>
+      <text xml:id="a056">
+    <body>
+      <div type="원문" xml:lang="lzh">
+        <p><persName ref="#kr_chungryeol">昛</persName>自<date when="1298">大德二年</date>復位, 八年而薨。子<persName ref="#kr_chungseon">謜</persName>復襲王位。
+        <persName ref="#yuan_chengzong">成宗</persName>初年, 尚<persName>寶塔實憐</persName>公主。
+        <date>十一年</date>, 進爵瀋陽王, 繼襲位<placeName type="국명" ref="#goryeo">高麗國</placeName>王, 生子<persName ref="#kr_chungsuk">燾</persName>。<persName ref="#kr_chungsuk">燾</persName>受遜位, 以<date when="1313"><persName ref="#yuan_renzong">仁宗</persName>皇慶二年四月</date>封<placeName type="국명" ref="#goryeo">高麗國</placeName>王。
+        是年, 其弟<persName>暠</persName>立為世子, 以其父瀋陽王請於<placeName type="국명" ref="#mongol">朝</placeName>故也。
+        自<persName ref="#kr_gojong">㬚</persName>傳其子<persName ref="#kr_wonjong">禃</persName>, <persName ref="#kr_wonjong">禃</persName>傳其子<persName ref="#kr_chungryeol">昛</persName>, <persName ref="#kr_chungryeol">昛</persName>傳其子<persName ref="#kr_chungseon">謜</persName>, <persName ref="#kr_chungseon">謜</persName>傳其子<persName ref="#kr_chungsuk">燾</persName>, <persName ref="#kr_chungsuk">燾</persName>傳其弟<persName>暠</persName>。
+        <persName ref="#kr_wonjong">禃</persName>初名<persName ref="#kr_wonjong">倎</persName>；<persName ref="#kr_chungryeol">昛</persName>初名<persName ref="#kr_chungryeol">愖</persName>, 又名<persName ref="#kr_chungryeol">（睶）〔賰〕</persName>, 後乃名<persName ref="#kr_chungryeol">昛</persName>；<persName ref="#kr_chungseon">謜</persName>則更名<persName ref="#kr_chungseon">（章）〔璋〕</persName>云。</p>
+      </div>
+      <div type="번역" xml:lang="ko">
+            <p><persName ref="#kr_chungryeol">[왕]거(昛; 충렬왕)</persName>가 <date when="1298">대덕(大德) 2년(A.D.1298; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungryeol">충렬왕</persName> 24)</date>에 복위한 뒤로부터 8년 만에 훙서(薨逝)하고 아들 <persName ref="#kr_chungseon">[왕]원(謜; 충선왕)</persName>이 다시 왕위를 계승했다.</p>
+            <p><persName ref="#yuan_chengzong">성종(成宗)</persName> 초년에 <persName>보탑실련(寶塔實憐)</persName> 공주에게 장가들었고, <date>11년</date>에 작위가 심양왕(瀋陽王)으로 올랐으며, <placeName type="국명" ref="#goryeo">고려국</placeName>의 왕을 습위(襲位)하여, 아들 <persName ref="#kr_chungsuk">[왕]도(燾; 충숙왕)</persName>를 낳았다. <persName ref="#kr_chungsuk">[왕]도(燾)</persName>가 손위(遜位)를 받아 <date when="1313"><persName ref="#yuan_renzong">인종(仁宗)</persName> 황경(皇慶) 2년(A.D.1313; <placeName type="국명" ref="#goryeo">고려</placeName> <persName ref="#kr_chungseon">충선왕</persName> 5) 4월</date>에 <placeName type="국명" ref="#goryeo">고려국</placeName>왕에 봉해졌다. 이 해에 그의 아우 <persName>[왕]고(暠)</persName>가 세자로 책립되니, 그의 아버지 심양왕이 <placeName type="국명" ref="#mongol">조정</placeName>에 청했기 때문이다.</p>
+            <p><persName ref="#kr_gojong">[왕]철(㬚; 고종)</persName>로부터 그의 아들 <persName ref="#kr_wonjong">[왕]식(禃; 원종)</persName>에게 전위하였고, <persName ref="#kr_wonjong">[왕]식(禃)</persName>은 그의 아들 <persName ref="#kr_chungryeol">[왕]거(昛)</persName>에게 전위하였고, <persName ref="#kr_chungryeol">[왕]거(昛)</persName>는 그의 아들 <persName ref="#kr_chungseon">[왕]원(謜)</persName>에게 전위하였고, <persName ref="#kr_chungseon">[왕]원(謜)</persName>은 그의 아들 <persName ref="#kr_chungsuk">[왕]도(燾)</persName>에게 전위하였고, <persName ref="#kr_chungsuk">[왕]도(燾)</persName>는 그의 아우 <persName>[왕]고(暠)</persName>에게 전위하였다.</p>
+            <p><persName ref="#kr_wonjong">[왕]식(禃)</persName>의 첫 이름은 <persName ref="#kr_wonjong">전(倎)</persName>이었고 <persName ref="#kr_chungryeol">[왕]거(昛)</persName>는 첫 이름이 <persName ref="#kr_chungryeol">심(愖)</persName>이었으나 또 <persName ref="#kr_chungryeol">춘(賰)</persName>이라 부르다가 뒤에 <persName ref="#kr_chungryeol">거(昛)</persName>라고 불렀으며, <persName ref="#kr_chungseon">[왕]원(謜)</persName>은 <persName ref="#kr_chungseon">장(璋)</persName>이라고 이름을 바꾸었다 한다.</p>
+        
+      </div>
+    </body>
+  </text>
+    </group>
+  </text>
+</TEI></script>
+
+<script>
+const XMLNS='http://www.w3.org/XML/1998/namespace';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const xid=el=>el.getAttributeNS(XMLNS,'id')||el.getAttribute('xml:id')||'';
+const kids=(el,name)=>[...el.children].filter(c=>c.localName===name);
+const first=(root,name)=>root.getElementsByTagNameNS('*',name)[0]||null;
+const all=(root,name)=>[...root.getElementsByTagNameNS('*',name)];
+const clean=s=>(s||'').replace(/\s+/g,' ').trim();
+
+/* 태그별 이름과 색 종류 */
+const NAMES={persName:['per','인명으로'],placeName:['pla','지명으로'],orgName:['org','조직명으로'],date:['tim','날짜로'],name:['org','이름으로']};
+const SEG_COLORS=['#002BFF','#B0361F','#2B6B45','#8A6212','#6A3FA0','#1B6E8C','#B23A7A','#4D5A12'];
+
+let IDX={}, CAT={}, catColor={}, mentions={}, notes=[], stats={}, HASLIST=false;
+
+/* ---------- 파일 받기 ---------- */
+$('openBtn').onclick=$('openBtn2').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0]; if(f) readFile(f); e.target.value='';};
+$('sampleBtn').onclick=$('sampleBtn2').onclick=()=>load($('sample').textContent.trim(),'예시 · 조선국의 관원');
+let dragDepth=0;
+addEventListener('dragenter',e=>{e.preventDefault();dragDepth++;document.body.classList.add('dragging');});
+addEventListener('dragleave',e=>{dragDepth--;if(dragDepth<=0){dragDepth=0;document.body.classList.remove('dragging');}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dragDepth=0;document.body.classList.remove('dragging');
+  const f=e.dataTransfer.files[0]; if(f) readFile(f);});
+function readFile(f){const r=new FileReader(); r.onload=()=>load(r.result,f.name); r.readAsText(f,'utf-8');}
+
+/* ---------- 읽기 ---------- */
+function load(src,name){
+  $('fname').textContent=name; $('err').hidden=true;
+  const xml=new DOMParser().parseFromString(src,'application/xml');
+  const pe=xml.getElementsByTagName('parsererror')[0];
+  if(pe){showError(src,pe.textContent); return;}
+  const root=xml.documentElement;
+  if(root.localName!=='TEI'){showError(src,null,'맨 바깥 요소가 &lt;TEI&gt;가 아니라 &lt;'+esc(root.localName)+'&gt;입니다. TEI 문서인지 확인하세요.'); return;}
+  build(root);
+}
+
+function showError(src,raw,msg){
+  $('drop').hidden=false; $('doc').hidden=true;
+  let html='<h3>파일을 읽을 수 없습니다</h3>';
+  if(msg){html+='<p>'+msg+'</p>';}
+  else{
+    const ln=(raw.match(/line(?: number)?:?\s*(\d+)/i)||[])[1], col=(raw.match(/column:?\s*(\d+)/i)||[])[1];
+    html+='<p>XML 문법이 맞지 않는 곳이 있습니다'+(ln?' — <b>'+ln+'번째 줄'+(col?' '+col+'번째 글자':'')+' 근처</b>':'')+
+      '. 태그를 닫지 않았거나, 엇갈려 닫았거나, 따옴표가 빠진 경우가 많습니다. VS Code에서 빨간 줄을 먼저 없애고 다시 여세요.</p>';
+    if(ln){const lines=src.split(/\r?\n/), n=+ln, a=Math.max(1,n-2), b=Math.min(lines.length,n+1);
+      let out=''; for(let i=a;i<=b;i++){const t=esc(lines[i-1]); out+=(i===n?'<b>'+String(i).padStart(4)+' │ '+t+'</b>':String(i).padStart(4)+' │ '+t)+'\n';}
+      html+='<pre>'+out+'</pre>';}
+    html+='<div class="raw">'+esc(clean(raw).slice(0,240))+'</div>';
+  }
+  $('err').innerHTML='<div class="err">'+html+'</div>'; $('err').hidden=false;
+}
+
+function build(root){
+  IDX={}; CAT={}; catColor={}; mentions={}; notes=[];
+  stats={per:0,pla:0,org:0,tim:0,seg:0,note:0,corr:0,noref:0,badref:0};
+  /* 아이디가 붙은 모든 것을 색인한다 */
+  root.querySelectorAll('*').forEach(el=>{const id=xid(el); if(!id) return;
+    let label='', kind=el.localName;
+    if(kind==='person'){label=clean((first(el,'persName')||el).textContent);kind='인물';}
+    else if(kind==='place'){label=clean((first(el,'placeName')||el).textContent);kind='장소';}
+    else if(kind==='org'){label=clean((first(el,'orgName')||el).textContent);kind='조직';}
+    else if(kind==='category'){label=clean((first(el,'catDesc')||el).textContent);kind='범주';}
+    else {label=clean(el.textContent).slice(0,40);}
+    IDX[id]={label,kind,el};});
+  /* 인물·장소·조직 목록이 하나라도 있으면 ref를 점검하고, 없으면 태그와 type만 보여 준다 */
+  HASLIST=['person','place','org'].some(n=>all(root,n).some(e=>xid(e)));
+  all(root,'category').forEach((c,i)=>{const id=xid(c); if(id){CAT[id]=IDX[id].label; catColor[id]=SEG_COLORS[i%SEG_COLORS.length];}});
+
+  /* 머리말 */
+  const hd=first(root,'teiHeader');
+  const title=hd&&first(hd,'title'), src=hd&&first(hd,'sourceDesc'), pub=hd&&first(hd,'publicationStmt');
+  $('head').innerHTML='<div class="k">teiHeader · 머리말</div><h2>'+esc(title?clean(title.textContent):'(제목 없음)')+'</h2><dl>'+
+    '<dt>원천</dt>'+(src&&clean(src.textContent)?'<dd>'+esc(clean(src.textContent))+'</dd>':'<dd class="none">sourceDesc가 비어 있습니다 — 출처를 적으세요</dd>')+
+    '<dt>공개</dt><dd>'+esc(pub?clean(pub.textContent):'—')+'</dd></dl>';
+
+  /* 본문 */
+  const textEl=[...root.children].find(c=>c.localName==='text');
+  const body=textEl&&(kids(textEl,'body')[0]||textEl);
+  const out=$('text'); out.innerHTML='';
+  if(body) [...body.childNodes].forEach(n=>out.appendChild(render(n)));
+  else out.textContent='본문(<text>)이 없습니다.';
+
+  /* 주석 목록 */
+  $('noteList').innerHTML=notes.map((n,i)=>'<li data-n="'+(i+1)+'">'+(n.type?'<small>'+esc(n.type)+'</small>':'')+esc(n.text)+'</li>').join('');
+  $('notes').hidden=!notes.length;
+
+  /* 한눈에 */
+  const row=(k,v,w)=>'<span'+(w?' class="w"':'')+'>'+k+'</span><b>'+v+'</b>';
+  $('stat').innerHTML=row('인명',stats.per)+row('지명',stats.pla)+(stats.org?row('조직명',stats.org):'')+row('날짜',stats.tim)+
+    (stats.seg?row('구절(seg)',stats.seg):'')+(stats.note?row('주석',stats.note):'')+(stats.corr?row('교정',stats.corr):'')+
+    (HASLIST||stats.badref?row('ref 없는 이름',stats.noref,stats.noref>0)+row('목록에 없는 ref',stats.badref,stats.badref>0):'');
+
+  /* 목록과 등장 */
+  const lists=[['인물','person','per'],['장소','place','pla'],['조직','org','org'],['범주','category','seg']];
+  let eh='';
+  lists.forEach(([t,tag,c])=>{const items=all(root,tag).filter(e=>xid(e)); if(!items.length) return;
+    eh+='<div class="sec">'+t+'</div>';
+    items.forEach(e=>{const id=xid(e), col=c==='seg'?catColor[id]:'var(--'+c+')';
+      eh+='<button data-id="'+esc(id)+'"><i style="background:'+col+'"></i><span>'+esc(IDX[id].label)+' <code>#'+esc(id)+'</code></span><b>'+(mentions[id]||0)+'</b></button>';});});
+  const bad=Object.keys(mentions).filter(k=>k.startsWith('!'));
+  if(bad.length){eh+='<div class="sec" style="color:var(--bad)">목록에 없는 아이디</div>';
+    bad.forEach(k=>{eh+='<button data-id="'+esc(k)+'"><i style="background:var(--bad)"></i><span><code>#'+esc(k.slice(1))+'</code></span><b>'+mentions[k]+'</b></button>';});}
+  $('ent').innerHTML=eh; $('entBox').hidden=!eh;
+  $('ent').querySelectorAll('button').forEach(b=>b.onclick=()=>flash(b));
+
+  /* 관계 */
+  const rels=all(root,'relation');
+  $('relBox').hidden=!rels.length;
+  $('rel').innerHTML=rels.map(r=>{const nm=r.getAttribute('name')||r.getAttribute('type')||'관계';
+    const who=a=>(r.getAttribute(a)||'').split(/\s+/).filter(Boolean).map(x=>{const id=x.replace(/^#/,'');return esc(IDX[id]?IDX[id].label:x);}).join(', ');
+    if(r.getAttribute('mutual')) return who('mutual')+' — <b>'+esc(nm)+'</b> (서로)';
+    return who('active')+' —<b>'+esc(nm)+'</b>→ '+who('passive');}).join('<br>');
+
+  $('drop').hidden=true; $('doc').hidden=false;
+}
+
+/* ---------- 본문 그리기 ---------- */
+/* 목록에 적어 둔 이름들(묘호·실명·칭호 등)과 설명을 풍선에 보여 준다 */
+function detailLines(id){
+  const e=IDX[id].el, out=[];
+  const tag=IDX[id].kind==='인물'?'persName':IDX[id].kind==='장소'?'placeName':null;
+  if(!tag) return out;
+  const by={};
+  all(e,tag).forEach(p=>{const t=p.getAttribute('type'); if(!t||t==='표제') return;
+    (by[t]=by[t]||[]).push(clean(p.textContent));});
+  Object.entries(by).forEach(([t,v])=>out.push(esc(t)+': <b>'+esc(v.join(' · '))+'</b>'));
+  const n=first(e,'note'); if(n&&clean(n.textContent)) out.push(esc(clean(n.textContent)));
+  return out;
+}
+function refInfo(el){
+  const ref=el.getAttribute('ref'); if(!ref) return {lines:[],warn:null,ids:[]};
+  const lines=[], ids=[]; let warn=null;
+  ref.split(/\s+/).filter(Boolean).forEach(r=>{
+    if(r.startsWith('#')){const id=r.slice(1);
+      if(IDX[id]){lines.push('가리키는 대상: <b>'+esc(IDX[id].label)+'</b> ('+esc(IDX[id].kind)+' 목록 #'+esc(id)+')'); detailLines(id).forEach(x=>lines.push(x)); ids.push(id);}
+      else {warn='목록에 없는 아이디: #'+esc(id); ids.push('!'+id);}}
+    else lines.push('바깥 자료를 가리킴: '+esc(r));});
+  return {lines,warn,ids};
+}
+function tagText(el){
+  let s='<'+el.localName; [...el.attributes].forEach(a=>{if(a.name!=='xmlns')s+=' '+a.name+'="'+a.value+'"';}); return s+'>';
+}
+function span(cls,el,main,extra,warn){
+  const s=document.createElement('span'); s.className='t '+cls;
+  s.dataset.tip=JSON.stringify({h:tagText(el),m:main,s:extra||[],w:warn||null});
+  return s;
+}
+function render(n){
+  if(n.nodeType===3) return document.createTextNode(n.nodeValue);
+  if(n.nodeType!==1) return document.createTextNode('');
+  const el=n, k=el.localName, kidsOf=(t)=>{[...el.childNodes].forEach(c=>t.appendChild(render(c)));return t;};
+  if(k==='p'){return kidsOf(document.createElement('p'));}
+  if(k==='head'){return kidsOf(document.createElement('h3'));}
+  if(k==='lb'){return document.createElement('br');}
+  if(k==='l'){const d=document.createElement('span');d.className='l';return kidsOf(d);}
+  if(k==='div'||k==='ab'){const d=document.createElement('div');d.className='div';return kidsOf(d);}
+  if(NAMES[k]){
+    const [c,label]=NAMES[k]; stats[c]++;
+    const extra=[]; const type=el.getAttribute('type'); if(type) extra.push('종류(type): '+esc(type));
+    const when=el.getAttribute('when'); if(when) extra.push('기계가 읽는 날짜(when): '+esc(when));
+    const ri=refInfo(el); ri.ids.forEach(id=>mentions[id]=(mentions[id]||0)+1);
+    let cls='t-'+c, warn=ri.warn;
+    if(HASLIST&&k!=='date'&&!el.getAttribute('ref')){stats.noref++; cls+=' noref'; extra.push('ref가 없어 누구·어디를 가리키는지 정해지지 않았다');}
+    if(ri.warn){stats.badref++; cls+=' warn';}
+    const s=span(cls,el,label+' 표시한 말',ri.lines.concat(extra),warn);
+    s.dataset.ids=ri.ids.join(' ');
+    return kidsOf(s);
+  }
+  if(k==='seg'){
+    stats.seg++; const ana=(el.getAttribute('ana')||'').split(/\s+/).filter(Boolean).map(a=>a.replace(/^#/,''));
+    const cat=ana.find(a=>CAT[a]);
+    const extra=[]; if(xid(el)) extra.push('구절 아이디: '+esc(xid(el)));
+    let warn=null;
+    ana.forEach(a=>{mentions[a]=(mentions[a]||0)+1; if(CAT[a]) extra.push('분류(ana): <b>'+esc(a)+' '+esc(CAT[a])+'</b>'); else warn='분류표에 없는 범주: #'+esc(a);});
+    const s=span('t-seg',el,'구절 하나 — 서술 조각',extra,warn);
+    if(cat) s.style.setProperty('--segc',catColor[cat]);
+    s.dataset.ids=ana.join(' ');
+    if(cat){const lab=document.createElement('span');lab.className='cat';lab.textContent=cat;s.appendChild(lab);}
+    return kidsOf(s);
+  }
+  if(k==='note'){
+    stats.note++; const no=notes.length+1; const type=el.getAttribute('type')||'';
+    notes.push({type,text:clean(el.textContent)});
+    const s=span('t-note',el,'주석'+(type?' ('+esc(type)+')':''),[esc(clean(el.textContent))]);
+    s.textContent=no; s.dataset.n=no; return s;
+  }
+  if(k==='choice'){
+    const sic=kids(el,'sic')[0]||kids(el,'orig')[0]||kids(el,'abbr')[0];
+    const corr=kids(el,'corr')[0]||kids(el,'reg')[0]||kids(el,'expan')[0];
+    stats.corr++;
+    const s=span('t-corr',el,'교정 — 고친 글자를 보여 준다',[
+      '원본에 쓰인 것('+(sic?sic.localName:'?')+'): <b>'+esc(sic?clean(sic.textContent):'—')+'</b>',
+      '고친 것('+(corr?corr.localName:'?')+'): <b>'+esc(corr?clean(corr.textContent):'—')+'</b>']);
+    if(corr) [...corr.childNodes].forEach(c=>s.appendChild(render(c))); else s.textContent=clean(el.textContent);
+    return s;
+  }
+  if(k==='sic'){return kidsOf(span('t-sic',el,'원본에 쓰인 그대로 (틀렸더라도)',[]));}
+  if(k==='corr'){stats.corr++;return kidsOf(span('t-corr',el,'연구자가 고친 글자',[]));}
+  if(k==='unclear'){return kidsOf(span('t-unclear',el,'읽기 어려운 곳',el.getAttribute('reason')?['이유: '+esc(el.getAttribute('reason'))]:[]));}
+  if(k==='gap'){const s=span('t-gap',el,'빠진 곳',el.getAttribute('reason')?['이유: '+esc(el.getAttribute('reason'))]:[]);s.textContent='…';return s;}
+  /* 뷰어가 따로 그리지 않는 태그는 글자만 보여 준다 */
+  if(el.children.length===0&&clean(el.textContent)) return kidsOf(span('t-other',el,'이 뷰어가 따로 표시하지 않는 태그',[]));
+  const g=document.createElement('span'); return kidsOf(g);
+}
+
+/* ---------- 표시 켜고 끄기 ---------- */
+$('bar').querySelectorAll('.tg').forEach(b=>b.onclick=()=>{const on=b.classList.toggle('on'); $('text').classList.toggle('off-'+b.dataset.k,!on);});
+
+/* ---------- 목록에서 고르면 본문에서 밝히기 ---------- */
+function flash(btn){
+  const id=btn.dataset.id, was=btn.classList.contains('on');
+  $('ent').querySelectorAll('button').forEach(b=>b.classList.remove('on'));
+  document.querySelectorAll('.t.flash').forEach(x=>x.classList.remove('flash'));
+  if(was) return;
+  btn.classList.add('on');
+  const hits=[...document.querySelectorAll('.t[data-ids]')].filter(x=>x.dataset.ids.split(' ').includes(id));
+  hits.forEach(x=>x.classList.add('flash'));
+  if(hits[0]) hits[0].scrollIntoView({block:'center',behavior:'smooth'});
+}
+
+/* ---------- 말풍선 ---------- */
+const tip=$('tip');
+document.addEventListener('mouseover',e=>{
+  const t=e.target.closest('.t'); if(!t||!t.dataset.tip){return;}
+  const d=JSON.parse(t.dataset.tip);
+  tip.innerHTML='<div class="h">'+esc(d.h)+'</div><div class="m">'+d.m+'</div>'+d.s.map(x=>'<div class="s">'+x+'</div>').join('')+(d.w?'<div class="w">⚠ '+d.w+'</div>':'');
+  tip.classList.add('on');
+  const r=t.getBoundingClientRect(), W=document.documentElement.clientWidth;
+  let x=r.left+scrollX, y=r.bottom+scrollY+8;
+  x=Math.min(x,scrollX+W-tip.offsetWidth-12);
+  if(r.bottom+tip.offsetHeight+16>innerHeight) y=r.top+scrollY-tip.offsetHeight-8;
+  tip.style.left=Math.max(8,x)+'px'; tip.style.top=y+'px';
+  if(t.dataset.n){document.querySelectorAll('#noteList li').forEach(li=>li.classList.toggle('on',li.dataset.n===t.dataset.n));}
+});
+document.addEventListener('mouseout',e=>{const t=e.target.closest('.t'); if(t&&!t.contains(e.relatedTarget)){tip.classList.remove('on');
+  document.querySelectorAll('#noteList li.on').forEach(li=>li.classList.remove('on'));}});
+/* ---------- 처음 열 때 내장된 XML을 바로 보여 준다 ---------- */
+const EMB=$('embedded'); if(EMB&&EMB.textContent.trim()) load(EMB.textContent.trim(),'원사 고려열전 (내장 파일)');
+</script>
+</body></html>
