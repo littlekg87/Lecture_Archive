@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>재벌가 촌수 계산기</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#1b2a2c;--sub:#5a696b;--line:#d5dcda;--blood:#14606b;--inlaw:#9a5a00;--net:#7d2f5c;--marry:#c0392f;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:1080px;margin:0 auto;padding:28px 20px 64px}
+h1{font-size:1.7rem;line-height:1.3;margin:0 0 4px}
+h2{font-size:1.05rem;margin:0 0 10px}
+p{margin:0}
+.credit{font-weight:600}
+.sub{color:var(--sub)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 12px;min-height:40px}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid #5aa9b5;outline-offset:1px}
+.pickers{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:end;margin:22px 0 12px}
+.field{position:relative;min-width:0}
+.field label{display:block;font-weight:700;margin-bottom:4px}
+.field input{width:100%;height:48px;padding:0 12px;border:1px solid #9aa8a7;border-radius:6px;background:#fff;font-size:1.1rem}
+.info{font-size:.88rem;color:var(--sub);min-height:1.6em;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#swap{height:48px;margin-bottom:calc(.88rem*1.6 + 4px)}
+.list{position:absolute;z-index:5;left:0;right:0;top:80px;margin:0;padding:4px;list-style:none;background:#fff;border:1px solid #9aa8a7;border-radius:6px;box-shadow:0 8px 22px #1b2a2c2e;max-height:310px;overflow:auto}
+.list li{padding:7px 10px;border-radius:4px;cursor:pointer}
+.list li[aria-selected=true]{background:#dfecec}
+.list small{display:block;color:var(--sub)}
+.list .none{cursor:default;color:var(--sub)}
+.examples{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:16px}
+.kind{display:inline-block;color:#fff;border-radius:4px;padding:1px 10px;font-weight:700}
+.big{font-size:1.65rem;font-weight:700;line-height:1.35;margin:8px 0 4px}
+.blood{background:var(--blood)}.inlaw{background:var(--inlaw)}.net{background:var(--net)}.spouse{background:var(--marry)}.none-k{background:#5a696b}
+.also{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.tree{overflow-x:auto;border:1px solid var(--line);border-radius:6px;margin-top:16px;background:#fafbfb}
+.tree svg{display:block;margin:0 auto}
+.tree g.p{cursor:pointer}
+.tree g.p:focus-visible{outline:none}.tree g.p:focus-visible rect{stroke-width:4}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.88rem;color:var(--sub);margin-top:8px}
+.legend i{display:inline-block;width:24px;margin-right:6px;vertical-align:middle;border-top:2px solid var(--ink)}
+.legend i.m{border-top:4px double var(--marry)}
+details{margin-top:14px}summary{cursor:pointer;font-weight:700;min-height:32px}
+ol,ul{margin:8px 0 0;padding-left:24px}
+a{color:var(--blood)}
+.person dl{display:grid;grid-template-columns:5em 1fr;gap:4px 12px;margin:0 0 14px}
+.person dt{color:var(--sub)}.person dd{margin:0}
+.lnk{border:0;background:none;padding:2px 0;min-height:0;color:var(--blood);text-decoration:underline;margin-right:10px}
+.companies{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.companies button{padding:4px 10px;font-size:.92rem;min-height:36px}
+.err{color:#a3271d;margin-top:8px}
+@media(max-width:640px){main{padding:20px 14px 48px}.pickers{grid-template-columns:1fr;gap:6px}#swap{margin:0;height:40px;justify-self:start}h1{font-size:1.4rem}.big{font-size:1.35rem}.card{padding:16px 14px}}
+</style>
+</head>
+<body>
+<main>
+<h1>재벌가 촌수 계산기</h1>
+<p class="credit">심주형 학생이 만든 파이썬 프로그램(<code>chon_calculator.py</code>)과 데이터를 기반으로 김근하 교수가 다듬은 버전입니다.</p>
+<p class="sub" id="stat"></p>
+
+<div class="pickers">
+  <div class="field"><label for="in0">첫 번째 사람</label><input id="in0" role="combobox" aria-expanded="false" aria-controls="ls0" aria-autocomplete="list" autocomplete="off" placeholder="이름 또는 기업"><ul class="list" id="ls0" role="listbox" hidden></ul><div class="info" id="nf0"></div></div>
+  <button id="swap" type="button">서로 바꾸기</button>
+  <div class="field"><label for="in1">두 번째 사람</label><input id="in1" role="combobox" aria-expanded="false" aria-controls="ls1" aria-autocomplete="list" autocomplete="off" placeholder="이름 또는 기업"><ul class="list" id="ls1" role="listbox" hidden></ul><div class="info" id="nf1"></div></div>
+</div>
+<div class="examples" id="examples"><span class="sub">예시</span></div>
+
+<section class="card" id="result" aria-live="polite"></section>
+<section class="card person" id="person" hidden></section>
+
+<section class="card">
+  <h2>이 계산기의 기준</h2>
+  <ul>
+    <li><b>혈족</b>: 공통 조상까지 올라갔다가 내려오는 세대 수가 촌수입니다.</li>
+    <li><b>인척</b>: 혈족의 배우자, 배우자의 혈족, 배우자의 혈족의 배우자입니다(민법 제769조).</li>
+    <li><b>혼맥</b>: 사돈처럼 혼인을 거쳐 이어지지만 혈족도 인척도 아닌 관계입니다. 촌수를 매기지 않고, 거친 혼인 수를 셉니다. 혼인 수가 가장 적은 길을 보여 줍니다.</li>
+    <li>이혼한 부부의 혼인은 연결로 보지 않습니다.</li>
+    <li>데이터에 있는 가족만으로 계산하므로, 빠진 부모나 혼인이 있으면 결과가 달라질 수 있습니다.</li>
+  </ul>
+  <details><summary>기업으로 찾기</summary><p class="sub">누르면 첫 번째 사람 칸부터 채워집니다.</p><div class="companies" id="companies"></div></details>
+  <details><summary id="chkT">데이터 점검</summary><ul id="checks"></ul></details>
+  <details><summary>고친 CSV 불러오기</summary>
+    <p class="sub">인물, 자식, 결혼, 이혼 CSV를 한꺼번에 고르세요. 파일 이름에 그 낱말만 들어 있으면 됩니다. 파일은 이 컴퓨터 밖으로 나가지 않으며, 새로고침하면 처음 데이터로 돌아갑니다.</p>
+    <p style="margin-top:10px"><input type="file" id="files" multiple accept=".csv" aria-label="CSV 파일 고르기"></p><p class="err" id="ferr" role="alert"></p>
+  </details>
+</section>
+</main>
+<script>
+"use strict";
+const CSV = {"인물": "id,이름,성별,출생년도,기업,순위\n1,이병철,남,1910,,\n2,이인희,여,1928,,\n3,이맹희,남,1931,,\n4,이숙희,여,1935,,\n5,이건희,남,1942,,\n6,이명희,여,1943,신세계,11\n7,조동길,남,1955,한솔,91\n8,이재현,남,1960,씨제이,15\n9,이재용,남,1968,삼성,1\n10,이서현,여,1973,,\n11,홍진기,남,1917,,\n12,홍라희,여,1945,,\n13,홍석현,남,1949,중앙,73\n14,홍석조,남,1953,BGF,77\n15,홍석준,남,1954,,\n16,홍라영,여,1960,,\n17,홍정현,여,1980,,\n18,홍정국,남,1982,,\n19,홍정환,남,1985,,\n20,구재서,남,1887,,\n21,구인회,남,1907,,\n22,구철회,남,1909,,\n23,구태회,남,1923,,\n24,구평회,남,1926,,\n25,구두회,남,1928,,\n26,구자경,남,1925,,\n27,구자승,남,1929,,\n28,구자학,남,1930,,\n29,구자두,남,1932,,\n30,구자혜,여,1937,,\n31,구위숙,여,1928,,\n32,구자원,남,1935,,\n33,구선희,여,1944,,\n34,구자훈,남,1947,,\n35,구자엽,남,1950,,\n36,구자철,남,1955,,\n37,구자열,남,1953,,\n38,구자용,남,1955,,\n39,구자은,남,1964,엘에스,14\n40,구본무,남,1945,,\n41,구훤미,여,1947,,\n42,구본능,남,1949,희성,98\n43,구본준,남,1951,엘엑스,43\n44,구명진,여,1964,,\n45,구본천,남,1964,,\n46,구본상,남,1970,엘아이지,63\n47,구문정,여,1975,,\n48,구은희,여,1973,,\n49,구원희,여,1980,,\n50,구동휘,남,1982,,\n51,구희나,여,1984,,\n52,구광모,남,1978,엘지,4\n53,김선혜,여,1971,,\n54,홍재선,남,1906,,\n55,홍승해,여,1934,,\n56,홍애수,여,1936,,\n57,이규응,남,1882,,\n58,이재준,남,1917,,\n59,이재연,남,1931,,\n60,이준용,남,1938,,\n61,이해욱,남,1968,DL,24\n62,박인천,남,1901,,\n63,박성용,남,1932,,\n64,박찬구,남,1948,금호석유화학,55\n65,박재영,남,1970,,\n66,정봉식,남,1884,,\n67,정주영,남,1915,,\n68,정인영,남,1920,,\n69,정세영,남,1928,,\n70,정상영,남,1936,,\n71,정몽구,남,1938,,\n72,정몽근,남,1942,,\n73,정몽우,남,1945,,\n74,정몽준,남,1951,HD현대,8\n75,정몽윤,남,1955,현대해상화재보험,82\n76,정몽원,남,1955,HL,59\n77,정몽규,남,1962,에이치디씨,35\n78,정숙영,여,1959,,\n79,정몽진,남,1960,케이씨씨,34\n80,정몽익,남,1962,,\n81,정의선,남,1970,현대자동차,3\n82,정지선,남,1972,현대백화점,27\n83,정일선,남,1970,,\n84,박승직,남,1864,,\n85,박두병,남,1910,,\n86,박우병,남,1915,,\n87,박용곤,남,1932,,\n88,박용만,남,1955,,\n89,박용훈,남,1941,,\n90,박정원,남,1962,두산,18\n91,박서원,남,1979,,\n92,박상민,여,1990,,\n93,허만정,남,1897,,\n94,허정구,남,1911,,\n95,허준구,남,1923,,\n96,허완구,남,1936,,\n97,허승조,남,1950,,\n98,허광수,남,1946,,\n99,허창수,남,1948,지에스,10\n100,허명수,남,1955,,\n101,허태수,남,1957,,\n102,허용수,남,1968,,\n103,허유정,여,1974,,\n104,허서홍,남,1977,,\n105,이한동,남,1934,,\n106,이지원,여,1962,,\n107,이정원,여,1967,,\n108,김병관,남,1934,,\n109,김재호,남,1964,,\n110,김재열,남,1968,,\n111,방재윤,남,1901,,\n112,방일영,남,1923,,\n113,방우영,남,1928,,\n114,방상훈,남,1948,,\n115,방혜성,여,1960,,\n116,방준오,남,1974,,\n117,서성환,남,1924,,\n118,서영배,남,1955,,\n119,서경배,남,1963,아모레퍼시픽,64\n120,서민정,여,1991,,\n121,신진수,남,1900,,\n122,신격호,남,1922,,\n123,신춘호,남,1932,,\n124,신선호,남,1935,,\n125,신정숙,여,1937,,\n126,신동빈,남,1955,롯데,6\n127,신동윤,남,1956,,\n128,신동원,남,1958,농심,83\n129,신윤경,여,1968,,\n130,신유나,여,1964,,\n131,최은영,여,1962,,\n132,최은정,여,1963,,\n133,김진만,남,1919,,\n134,김준기,남,1944,DB,37\n135,김희선,여,1961,,\n136,김연수,남,1896,,\n137,김상준,남,1919,,\n138,김상홍,남,1924,,\n139,김정희,여,1949,,\n140,김윤,남,1953,삼양,72\n141,양○○,남,null,,\n142,양택식,남,1924,,\n143,양기식,남,null,,\n144,양원용,남,1951,,\n145,양정아,여,null,,\n146,양경희,여,null,,\n147,김한수,남,1922,,\n148,김중건,남,1952,,\n149,김중명,남,1958,,\n150,김영한,남,1900,,\n151,김복동,남,1933,,\n152,김옥숙,여,1935,,\n153,김미희,여,null,,\n154,김미경,여,null,,\n155,노태우,남,1932,,\n156,노소영,여,1961,,\n157,노재헌,남,1965,,\n158,최학배,남,1900,,\n159,최종건,남,1926,,\n160,최종현,남,1929,,\n161,최예정,여,1962,,\n162,최태원,남,1960,에스케이,2\n163,이후락,남,1924,,\n164,이동훈,남,1948,,\n165,이동욱,남,1962,,\n166,김종희,남,1922,,\n167,김영혜,여,1948,,\n168,김승연,남,1952,한화,5\n169,강성진,남,1927,,\n170,강흥구,남,1954,,\n171,강신애,여,1956,,\n172,노신영,남,1930,,\n173,노경수,남,1954,,\n174,노철수,남,1956,,\n175,노혜경,여,1960,,\n176,류찬우,남,1923,,\n177,류청,남,1950,,\n178,류진,남,1958,,\n179,박성빈,남,1871,,\n180,박상희,남,1905,,\n181,박정희,남,1917,,\n182,박영옥,여,1929,,\n183,박근령,여,1954,,\n184,육종관,남,1893,,\n185,육인순,여,1914,,\n186,육영수,여,1925,,\n187,홍지자,여,null,,\n188,정혜신,여,1973,,\n189,조용돈,남,null,,\n190,조홍제,남,1906,,\n191,조성제,남,null,,\n192,조석래,남,1935,,\n193,조양래,남,1937,한국앤컴퍼니그룹,31\n194,조경래,남,1931,,\n195,조현준,남,1968,효성,28\n196,조현범,남,1972,,\n197,이충우,남,1907,,\n198,이상득,남,1935,,\n199,이명박,남,1941,,\n200,이성은,여,1969,,\n201,이수연,여,1975,,\n202,신덕균,남,1909,,\n203,신명수,남,1941,,\n204,신영수,남,1943,,\n205,신정화,여,1969,,\n206,신기철,남,1970,,\n207,이희상,남,1945,,\n208,이유경,여,1972,,\n209,이미경,여,null,,\n210,조중훈,남,1920,,\n211,조양호,남,1949,,\n212,조수호,남,1954,,\n213,조정호,남,1958,,\n214,조원태,남,1976,한진,12\n215,이원만,남,1904,,\n216,이동찬,남,1922,,\n217,이동보,남,1949,,\n218,이웅열,남,1956,코오롱,39\n219,김종필,남,1926,,\n220,김예리,여,1951,,\n221,이임용,남,1921,,\n222,이영진,남,1951,,\n223,이경훈,여,1954,,\n224,이재훈,여,1956,,\n225,이호진,남,1962,태광,48\n226,장경호,남,null,,\n227,장상준,남,1917,,\n228,장상태,남,1927,,\n229,장옥빈,여,1952,,\n230,장세주,남,1953,동국제강,68\n231,정도원,남,1947,삼표,93\n232,정지선,여,1974,,\n233,구혜원,여,1959,,\n234,구은아,여,1981,,\n235,이회림,남,1917,,\n236,이수영,남,1942,,\n237,이복영,남,1947,,\n238,이우현,남,1968,오씨아이,44\n239,이우성,남,1978,,\n240,주인용,남,,,\n241,주진우,남,1949,사조,86\n242,주진규,남,1956,,\n", "자식": "id,이름,아버지 id,아버지,어머니 id,어머니\n1,이병철,,,,\n2,이인희,1,이병철,,\n3,이맹희,1,이병철,,\n4,이숙희,1,이병철,,\n5,이건희,1,이병철,,\n6,이명희,1,이병철,,\n7,조동길,2,이인희,,\n8,이재현,3,이맹희,,\n9,이재용,5,이건희,12,홍라희\n10,이서현,5,이건희,12,홍라희\n11,홍진기,,,,\n12,홍라희,11,홍진기,,\n13,홍석현,11,홍진기,,\n14,홍석조,11,홍진기,,\n15,홍석준,11,홍진기,,\n16,홍라영,11,홍진기,,\n17,홍정현,13,홍석현,,\n18,홍정국,14,홍석조,146,양경희\n19,홍정환,15,홍석준,,\n20,구재서,,,,\n21,구인회,20,구재서,,\n22,구철회,20,구재서,,\n23,구태회,20,구재서,,\n24,구평회,20,구재서,,\n25,구두회,20,구재서,,\n26,구자경,21,구인회,,\n27,구자승,21,구인회,,\n28,구자학,21,구인회,,\n29,구자두,21,구인회,,\n30,구자혜,21,구인회,,\n31,구위숙,22,구철회,,\n32,구자원,22,구철회,,\n33,구선희,22,구철회,,\n34,구자훈,22,구철회,,\n35,구자엽,23,구태회,,\n36,구자철,23,구태회,,\n37,구자열,24,구평회,,\n38,구자용,24,구평회,,\n39,구자은,25,구두회,,\n40,구본무,26,구자경,,\n41,구훤미,26,구자경,,\n42,구본능,26,구자경,,\n43,구본준,26,구자경,,\n44,구명진,28,구자학,4,이숙희\n45,구본천,29,구자두,,\n46,구본상,32,구자원,,\n47,구문정,34,구자훈,,\n48,구은희,35,구자엽,,\n49,구원희,36,구자철,,\n50,구동휘,37,구자열,,\n51,구희나,38,구자용,,\n52,구광모,40,구본무,,\n53,김선혜,41,구훤미,,\n54,홍재선,,,,\n55,홍승해,54,홍재선,,\n56,홍애수,54,홍재선,,\n57,이규응,,,,\n58,이재준,57,이규응,,\n59,이재연,57,이규응,,\n60,이준용,58,이재준,,\n61,이해욱,60,이준용,,\n62,박인천,,,,\n63,박성용,62,박인천,,\n64,박찬구,62,박인천,,\n65,박재영,63,박성용,,\n66,정봉식,,,,\n67,정주영,66,정봉식,,\n68,정인영,66,정봉식,,\n69,정세영,66,정봉식,,\n70,정상영,66,정봉식,,\n71,정몽구,67,정주영,,\n72,정몽근,67,정주영,,\n73,정몽우,67,정주영,,\n74,정몽준,67,정주영,,\n75,정몽윤,67,정주영,,\n76,정몽원,68,정인영,,\n77,정몽규,69,정세영,,\n78,정숙영,69,정세영,,\n79,정몽진,70,정상영,,\n80,정몽익,70,정상영,,\n81,정의선,71,정몽구,,\n82,정지선,72,정몽근,,\n83,정일선,73,정몽우,,\n84,박승직,,,,\n85,박두병,84,박승직,,\n86,박우병,84,박승직,,\n87,박용곤,85,박두병,,\n88,박용만,85,박두병,,\n89,박용훈,86,박우병,,\n90,박정원,87,박용곤,,\n91,박서원,88,박용만,171,강신애\n92,박상민,90,박정원,,\n93,허만정,,,,\n94,허정구,93,허만정,,\n95,허준구,93,허만정,,\n96,허완구,93,허만정,,\n97,허승조,93,허만정,,\n98,허광수,94,허정구,,\n99,허창수,95,허준구,31,구위숙\n100,허명수,95,허준구,31,구위숙\n101,허태수,95,허준구,31,구위숙\n102,허용수,96,허완구,,\n103,허유정,98,허광수,,\n104,허서홍,98,허광수,,\n105,이한동,,,,\n106,이지원,105,이한동,,\n107,이정원,105,이한동,,\n108,김병관,,,,\n109,김재호,108,김병관,,\n110,김재열,108,김병관,,\n111,방재윤,,,,\n112,방일영,111,방재윤,,\n113,방우영,111,방재윤,,\n114,방상훈,112,방일영,,\n115,방혜성,113,방우영,,\n116,방준오,114,방상훈,,\n117,서성환,,,,\n118,서영배,117,서성환,,\n119,서경배,117,서성환,,\n120,서민정,119,서경배,129,신윤경\n121,신진수,,,,\n122,신격호,121,신진수,,\n123,신춘호,121,신진수,,\n124,신선호,121,신진수,,\n125,신정숙,121,신진수,,\n126,신동빈,122,신격호,,\n127,신동윤,123,신춘호,,\n128,신동원,123,신춘호,,\n129,신윤경,123,신춘호,,\n130,신유나,124,신선호,,\n131,최은영,125,신정숙,,\n132,최은정,125,신정숙,,\n133,김진만,,,,\n134,김준기,133,김진만,,\n135,김희선,133,김진만,,\n136,김연수,,,,\n137,김상준,136,김연수,,\n138,김상홍,136,김연수,,\n139,김정희,137,김상준,,\n140,김윤,138,김상홍,,\n141,양○○,,,,\n142,양택식,141,양○○,,\n143,양기식,141,양○○,,\n144,양원용,142,양택식,,\n145,양정아,142,양택식,,\n146,양경희,143,양기식,,\n147,김한수,,,,\n148,김중건,147,김한수,,\n149,김중명,147,김한수,,\n150,김영한,,,,\n151,김복동,150,김영한,,\n152,김옥숙,150,김영한,,\n153,김미희,151,김복동,,\n154,김미경,151,김복동,,\n155,노태우,,,,\n156,노소영,155,노태우,152,김옥숙\n157,노재헌,155,노태우,152,김옥숙\n158,최학배,,,,\n159,최종건,158,최학배,,\n160,최종현,158,최학배,,\n161,최예정,159,최종건,,\n162,최태원,160,최종현,,\n163,이후락,,,,\n164,이동훈,163,이후락,,\n165,이동욱,163,이후락,,\n166,김종희,,,,\n167,김영혜,166,김종희,,\n168,김승연,166,김종희,,\n169,강성진,,,,\n170,강흥구,169,강성진,,\n171,강신애,169,강성진,,\n172,노신영,,,,\n173,노경수,172,노신영,,\n174,노철수,172,노신영,,\n175,노혜경,172,노신영,,\n176,류찬우,,,,\n177,류청,176,류찬우,,\n178,류진,176,류찬우,,\n179,박성빈,,,,\n180,박상희,179,박성빈,,\n181,박정희,179,박성빈,,\n182,박영옥,180,박상희,,\n183,박근령,181,박정희,186,육영수\n184,육종관,,,,\n185,육인순,184,육종관,,\n186,육영수,184,육종관,,\n187,홍지자,185,육인순,,\n188,정혜신,187,홍지자,,\n189,조용돈,,,,\n190,조홍제,189,조용돈,,\n191,조성제,189,조용돈,,\n192,조석래,190,조홍제,,\n193,조양래,190,조홍제,,\n194,조경래,191,조성제,,\n195,조현준,192,조석래,,\n196,조현범,193,조양래,,\n197,이충우,,,,\n198,이상득,197,이충우,,\n199,이명박,197,이충우,,\n200,이성은,198,이상득,,\n201,이수연,199,이명박,,\n202,신덕균,,,,\n203,신명수,202,신덕균,,\n204,신영수,202,신덕균,,\n205,신정화,203,신명수,,\n206,신기철,204,신영수,,\n207,이희상,,,,\n208,이유경,207,이희상,,\n209,이미경,207,이희상,,\n210,조중훈,,,,\n211,조양호,210,조중훈,,\n212,조수호,210,조중훈,,\n213,조정호,210,조중훈,,\n214,조원태,211,조양호,,\n215,이원만,,,,\n216,이동찬,215,이원만,,\n217,이동보,215,이원만,,\n218,이웅열,216,이동찬,,\n219,김종필,,,,\n220,김예리,219,김종필,,\n221,이임용,,,,\n222,이영진,221,이임용,,\n223,이경훈,221,이임용,,\n224,이재훈,221,이임용,,\n225,이호진,221,이임용,,\n226,장경호,,,,\n227,장상준,226,장경호,,\n228,장상태,226,장경호,,\n229,장옥빈,227,장상준,,\n230,장세주,228,장상태,,\n231,정도원,,,,\n232,정지선,231,정도원,,\n233,구혜원,24,구평회,,\n234,구은아,37,구자열,,\n235,이회림,,,,\n236,이수영,235,이회림,,\n237,이복영,235,이회림,,\n238,이우현,236,이수영,,\n239,이우성,237,이복영,,\n240,주인용,,,,\n241,주진우,240,주인용,,\n242,주진규,240,주인용,,\n", "결혼": "id,남성 id,남성,여성,여성 id,출처\n1,28,구자학,이숙희,4,\n2,5,이건희,홍라희,12,\n3,110,김재열,이서현,10,\n4,14,홍석조,양경희,146,https://www.donga.com/news/amp/all/20150615/71862627/9\n5,174,노철수,홍라영,16,\n6,104,허서홍,홍정현,17,https://n.news.naver.com/mnews/article/003/0000431404?sid=101\n7,18,홍정국,구희나,51,https://www.mk.co.kr/news/mki/4814585\n8,27,구자승,홍승해,55,\n9,59,이재연,구자혜,30,\n10,95,허준구,구위숙,31,\n11,89,박용훈,구선희,33,\n12,83,정일선,구은희,48,\n13,50,구동휘,박상민,92,https://news.sbs.co.kr/news/endPage.do?news_id=N1004022588\n14,213,조정호,구명진,44,\n15,45,구본천,이성은,200,\n16,61,이해욱,김선혜,53,https://www.businesspost.co.kr/BP?command=article_view&num=275804\n17,65,박재영,구문정,47,\n18,194,조경래,홍애수,56,\n19,173,노경수,정숙영,78,\n20,81,정의선,정지선,232,\n21,219,김종필,박영옥,182,https://www.donga.com/news/article/all/20150222/69735563/5\n22,181,박정희,육영수,186,\n23,178,류진,노혜경,175,https://www.businesspost.co.kr/BP?command=article_view&num=364615\n24,102,허용수,정혜신,188,https://www.businesspost.co.kr/BP?command=article_view&num=404526\n25,97,허승조,이경훈,223,\n26,88,박용만,강신애,171,\n27,116,방준오,허유정,103,https://www.etoday.co.kr/news/view/634178\n28,118,서영배,방혜성,115,\n29,119,서경배,신윤경,129,\n30,101,허태수,이지원,106,https://www.businesspost.co.kr/BP?command=article_view&num=159401\n31,109,김재호,이정원,107,https://www.womaneconomy.co.kr/news/articleView.html?idxno=98248\n32,127,신동윤,김희선,135,\n33,225,이호진,신유나,130,\n34,212,조수호,최은영,131,\n35,134,김준기,김정희,139,\n36,196,조현범,이수연,201,\n37,195,조현준,이미경,209,\n38,206,신기철,이유경,208,\n39,222,이영진,장옥빈,229,\n40,144,양원용,이재훈,224,\n41,148,김중건,양정아,145,\n42,149,김중명,김미경,154,\n43,170,강흥구,김미희,153,https://biz.chosun.com/industry/company/2021/10/26/YX4JQZKSHJEFFMWE6QCFPM7QPQ/?utm_source=naver&utm_medium=original&utm_campaign=biz\n44,155,노태우,김옥숙,152,\n45,162,최태원,노소영,156,\n46,157,노재헌,신정화,205,\n47,165,이동욱,최예정,161,\n48,164,이동훈,김영혜,167,\n49,239,이우성,구은아,234,https://www.chosun.com/site/data/html_dir/2007/11/10/2007111000041.html\n50,242,주진규,구혜원,233,https://woman.chosun.com/news/articleView.html?idxno=60790\n", "이혼": "id,남성 id,남성,여성,여성 id,출처\n1,19,홍정환,서민정,120,https://www.munhwa.com/article/11242265\n2,91,박서원,구원희,49,https://www.kmib.co.kr/article/20181121500127\n3,217,이동보,김예리,220,https://www.mk.co.kr/news/business/5307619\n4,183,박근령,류청,177,https://weekly.hankooki.com/news/articleView.html?idxno=4547869\n5,80,정몽익,최은정,132,https://www.newsis.com/view/NISX20220907_0002007037\n"};
+
+/* ---------- 1. CSV 읽기 ---------- */
+function parseCSV(text){
+  text=text.replace(/^\uFEFF/,"");
+  const rows=[];let row=[],cell="",q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=c}
+    else if(c==='"')q=true;
+    else if(c===","){row.push(cell);cell=""}
+    else if(c==="\n"){row.push(cell);rows.push(row);row=[];cell=""}
+    else if(c!=="\r")cell+=c}
+  if(cell||row.length){row.push(cell);rows.push(row)}
+  const head=(rows.shift()||[]).map(s=>s.trim());
+  return rows.filter(r=>r.some(s=>s.trim())).map(r=>Object.fromEntries(head.map((h,i)=>{const v=(r[i]||"").trim();return[h,v==="null"?"":v]})));
+}
+function need(rows,cols,name){if(!rows.length)throw Error(name+" 파일이 비어 있습니다.");for(const c of cols)if(!(c in rows[0]))throw Error(name+" 파일에 '"+c+"' 칸이 없습니다.")}
+
+/* ---------- 2. 가족 관계 만들기 ---------- */
+const josa=(w,a,b)=>{const c=w.replace(/\(.*?\)$/,"").charCodeAt(w.replace(/\(.*?\)$/,"").length-1)-0xAC00;return w+(c>=0&&c<11172&&c%28?a:b)};   // 받침에 맞는 조사
+const key=(a,b)=>[a,b].sort().join("|");
+function buildFamily(src){
+  const T={};for(const k of["인물","자식","결혼","이혼"])T[k]=src[k]?parseCSV(src[k]):[];
+  need(T.인물,["id","이름","성별","출생년도","기업"],"인물");
+  need(T.자식,["id","아버지 id","어머니 id"],"자식");
+  need(T.결혼,["남성 id","여성 id"],"결혼");
+  if(T.이혼.length)need(T.이혼,["남성 id","여성 id"],"이혼");
+  const F={people:new Map,parents:new Map,children:new Map,spouses:new Map,marriage:new Map,divorce:new Map,checks:[]};
+  for(const r of T.인물){
+    if(F.people.has(r.id))F.checks.push(`인물: id ${r.id}이(가) 두 번 나옵니다.`);
+    F.people.set(r.id,{id:r.id,name:r.이름,sex:r.성별,born:r.출생년도,co:r.기업});
+    F.parents.set(r.id,[]);F.children.set(r.id,[]);F.spouses.set(r.id,[])}
+  const P=id=>F.people.get(id);
+  for(const r of T.자식){
+    for(const[k,sex]of[["아버지","남"],["어머니","여"]]){
+      const p=r[k+" id"];if(!p)continue;
+      if(!P(p)||!P(r.id)){F.checks.push(`자식: 인물에 없는 id가 있어 건너뛰었습니다 (${r.id}, ${p}).`);continue}
+      if(P(p).sex&&P(p).sex!==sex)F.checks.push(`자식: ${josa(P(p).name+"("+P(p).sex+")","이","가")} ${P(r.id).name}의 '${k}' 칸에 있습니다. 계산에는 부모로 바르게 반영했습니다.`);
+      const gap=P(r.id).born-P(p).born;
+      if(P(p).born&&P(r.id).born&&gap<16)F.checks.push(`인물: ${josa(P(p).name+"("+P(p).born+")","과","와")} 자녀 ${P(r.id).name}(${P(r.id).born})의 나이 차가 ${gap}살입니다.`);
+      if(!F.parents.get(r.id).includes(p)){F.parents.get(r.id).push(p);F.children.get(p).push(r.id)}
+    }}
+  const couple=(name,map)=>{let nosrc=0;
+    for(const r of T[name]){const m=r["남성 id"],w=r["여성 id"];
+      if(!P(m)||!P(w)){F.checks.push(`${name}: 인물에 없는 id가 있어 건너뛰었습니다 (${m}, ${w}).`);continue}
+      if(P(m).sex==="여"&&P(w).sex==="남")F.checks.push(`${name}: ${josa(P(m).name,"과","와")} ${P(w).name}의 남녀 칸이 바뀌어 있습니다. 계산에는 영향이 없습니다.`);
+      if(!r.출처)nosrc++;
+      map.set(key(m,w),{src:r.출처||""})}
+    if(nosrc)F.checks.push(`${name}: ${T[name].length}건 중 ${nosrc}건에 출처가 없습니다.`)};
+  couple("이혼",F.divorce);couple("결혼",F.marriage);
+  for(const k of F.marriage.keys())if(!F.divorce.has(k)){const[a,b]=k.split("|");F.spouses.get(a).push(b);F.spouses.get(b).push(a)}
+  return F;
+}
+
+/* ---------- 3. 촌수 계산 ----------
+   길(path)은 [{id, via}] 목록. via: up(부모로) down(자녀로) wed(배우자로) co(자녀를 함께 둔 사람으로) */
+function ancestors(F,id){               // 조상 id -> {d:세대 수, from:바로 아래 사람}
+  const m=new Map([[id,{d:0,from:null}]]),q=[id];
+  while(q.length){const u=q.shift();for(const p of F.parents.get(u))if(!m.has(p)){m.set(p,{d:m.get(u).d+1,from:u});q.push(p)}}
+  return m;
+}
+function blood(F,a,b){                  // 혈족: 가장 가까운 공통 조상을 찾음
+  if(a===b)return null;
+  const A=ancestors(F,a),B=ancestors(F,b);let best=null;
+  for(const[x,i]of A)if(B.has(x)){const n=i.d+B.get(x).d;if(!best||n<best.chon)best={chon:n,top:x,da:i.d,db:B.get(x).d}}
+  if(!best)return null;
+  const up=[];for(let c=best.top;c!==null;c=A.get(c).from)up.unshift(c);
+  const path=up.map((id,i)=>({id,via:i?"up":null}));
+  for(let c=B.get(best.top).from;c!==null;c=B.get(c).from)path.push({id:c,via:"down"});
+  best.path=path;return best;
+}
+function inlaw(F,a,b){                  // 인척: 민법 제769조의 세 가지
+  const out=[],add=(type,r,pre,post)=>{if(!r)return;let p=r.path.slice();
+    if(pre)p=[{id:a,via:null},{id:p[0].id,via:"wed"},...p.slice(1)];
+    if(post)p=[...p,{id:b,via:"wed"}];
+    out.push({type,chon:r.chon,path:p})};
+  for(const y of F.spouses.get(b))if(y!==a)add("혈족의 배우자",blood(F,a,y),false,true);
+  for(const x of F.spouses.get(a))if(x!==b){
+    add("배우자의 혈족",blood(F,x,b),true,false);
+    for(const y of F.spouses.get(b))if(y!==a)add("배우자의 혈족의 배우자",blood(F,x,y),true,true)}
+  return out.sort((p,q)=>p.chon-q.chon||p.path.length-q.path.length)[0]||null;
+}
+function network(F,a,b){                // 혼맥: 혼인 수가 가장 적은 길 (같으면 사람 수가 적은 길)
+  const S=(id,dn)=>id+(dn?"*":""),best=new Map([[S(a,0),[0,0]]]),prev=new Map;
+  const todo=[{id:a,dn:0,w:0,n:0}];let end=null;
+  while(todo.length){
+    let k=0;for(let i=1;i<todo.length;i++)if(todo[i].w<todo[k].w||(todo[i].w===todo[k].w&&todo[i].n<todo[k].n))k=i;
+    const u=todo.splice(k,1)[0],su=S(u.id,u.dn),bu=best.get(su);
+    if(u.w!==bu[0]||u.n!==bu[1])continue;
+    if(u.id===b){end=su;break}
+    const go=(v,via,w)=>{const s=S(v,via==="down"),c=[u.w+w,u.n+1],o=best.get(s);
+      if(!o||c[0]<o[0]||(c[0]===o[0]&&c[1]<o[1])){best.set(s,c);prev.set(s,{from:su,id:v,via});todo.push({id:v,dn:via==="down",w:c[0],n:c[1]})}};
+    if(!u.dn)for(const p of F.parents.get(u.id))go(p,"up",0);     // 자녀로 내려갔다가 다시 부모로 올라가는 길은 막음
+    for(const c of F.children.get(u.id)){go(c,"down",0);
+      for(const p of F.parents.get(c))if(p!==u.id&&!F.spouses.get(u.id).includes(p))go(p,"co",1)}
+    for(const s of F.spouses.get(u.id))go(s,"wed",1);
+  }
+  if(!end)return null;
+  const path=[];let s=end;while(prev.has(s)){const p=prev.get(s);path.unshift({id:p.id,via:p.via});s=p.from}
+  path.unshift({id:a,via:null});
+  return{weds:best.get(end)[0],path};
+}
+function relate(F,a,b){                 // 해당하는 관계를 중요한 순서로 모두 돌려줌
+  const out=[];
+  if(F.spouses.get(a).includes(b))out.push({kind:"spouse",path:[{id:a,via:null},{id:b,via:"wed"}]});
+  const bl=blood(F,a,b);if(bl)out.push({kind:"blood",...bl});
+  const il=inlaw(F,a,b);if(il)out.push({kind:"inlaw",...il});
+  if(!out.length){const n=network(F,a,b);if(n)out.push({kind:"net",...n})}
+  return out;
+}
+
+/* ---------- 4. 화면 ---------- */
+const $=id=>document.getElementById(id);
+function el(tag,props,...kids){const e=document.createElement(tag);for(const k in props||{})k==="class"?e.className=props[k]:k.startsWith("on")?e.addEventListener(k.slice(2),props[k]):e.setAttribute(k,props[k]);e.append(...kids);return e}
+let F,sel=[null,null],view=0;
+const P=id=>F.people.get(id),nm=id=>P(id).name;
+const born=p=>p.born?p.born+"년생":"출생년도 미상";
+function describe(id){const p=P(id),a=[p.sex,born(p)];if(p.co)a.push(p.co);const q=F.parents.get(id).map(nm);if(q.length)a.push("부모 "+q.join(", "));return a.filter(Boolean).join(" · ")}
+function role(id,via){const s=P(id).sex,t={up:["아버지","어머니","부모"],down:["아들","딸","자녀"],wed:["남편","아내","배우자"],co:["자녀의 아버지","자녀의 어머니","자녀의 부모"]}[via];return s==="남"?t[0]:s==="여"?t[1]:t[2]}
+function bloodWord(r){const lo=Math.min(r.da,r.db),hi=Math.max(r.da,r.db);
+  if(lo===0)return["","부모와 자녀","조부모와 손주","증조부모와 증손주"][hi]||hi+"대 위 조상과 자손";
+  if(lo===1&&hi===1)return"형제자매";if(lo===1&&hi===2)return"부모의 형제자매와 조카";if(lo===2&&hi===2)return"사촌";if(lo===3&&hi===3)return"육촌";return""}
+function headline(r){
+  if(r.kind==="spouse")return["부부","촌수가 없는 사이입니다.","spouse"];
+  if(r.kind==="blood"){const w=bloodWord(r);return["혈족 "+r.chon+"촌",(w?w+" 사이입니다. ":"")+(Math.min(r.da,r.db)?"가장 가까운 공통 조상은 "+nm(r.top)+"입니다. ":"")+(r.chon<=8?"민법상 친족 범위(8촌 이내 혈족)에 듭니다.":"민법상 친족 범위(8촌 이내 혈족)를 벗어납니다."),"blood"]}
+  if(r.kind==="inlaw")return["인척 "+r.chon+"촌",r.type+"입니다. "+(r.chon<=4?"민법상 친족 범위(4촌 이내 인척)에 듭니다.":"민법상 친족 범위(4촌 이내 인척)를 벗어납니다."),"inlaw"];
+  return["혼인 "+r.weds+"번을 거쳐 연결","혈족도 인척도 아니어서 촌수를 매기지 않습니다. 사이에 "+(r.path.length-2)+"명이 있습니다.","net"];
+}
+const KN={spouse:"부부",blood:"혈족",inlaw:"인척",net:"혼맥"};
+
+function drawTree(path,color){
+  const NS="http://www.w3.org/2000/svg",s=(t,a,...k)=>{const e=document.createElementNS(NS,t);for(const x in a)e.setAttribute(x,a[x]);e.append(...k);return e};
+  let x=0,y=0;const pos=path.map((n,i)=>{if(i){const pv=path[i-1].via;
+    if(n.via==="up")y--;else if(n.via==="down"){y++;if(pv==="up")x++}else x++}return{x,y}});
+  const top=Math.min(...pos.map(p=>p.y)),bot=Math.max(...pos.map(p=>p.y)),W=104,H=50,GX=140,GY=92,M=22;
+  const X=p=>M+p.x*GX,Y=p=>M+(p.y-top)*GY,w=M*2+x*GX+W,h=M*2+(bot-top)*GY+H;
+  const svg=s("svg",{width:w,height:h,viewBox:`0 0 ${w} ${h}`,role:"group","aria-label":"가계도"});
+  for(let i=1;i<path.length;i++){const a=pos[i-1],b=pos[i],v=path[i].via;
+    if(v==="wed"||v==="co"){const yy=Y(a)+H/2;for(const d of v==="wed"?[-2.5,2.5]:[0])svg.append(s("line",{x1:X(a)+W,x2:X(b),y1:yy+d,y2:yy+d,stroke:"#c0392f","stroke-width":2,...(v==="co"?{"stroke-dasharray":"4 4"}:{})}))}
+    else{const hi=v==="up"?b:a,lo=v==="up"?a:b,mid=Y(hi)+H+(GY-H)/2;
+      svg.append(s("path",{d:`M${X(hi)+W/2} ${Y(hi)+H}V${mid}H${X(lo)+W/2}V${Y(lo)}`,fill:"none",stroke:"#1b2a2c","stroke-width":2}))}}
+  path.forEach((n,i)=>{const p=P(n.id),e=i===0||i===path.length-1,g=s("g",{class:"p",tabindex:0,role:"button","aria-label":p.name+" 정보 보기",transform:`translate(${X(pos[i])},${Y(pos[i])})`});
+    g.append(s("rect",{width:W,height:H,rx:6,fill:e?color:"#fff",stroke:e?color:"#7d8c8b","stroke-width":1.5}),
+      s("text",{x:W/2,y:21,"text-anchor":"middle","font-size":16,"font-weight":700,fill:e?"#fff":"#1b2a2c"},p.name),
+      s("text",{x:W/2,y:39,"text-anchor":"middle","font-size":12,fill:e?"#fff":"#5a696b"},p.born||"생년 미상"));
+    const show=()=>showPerson(n.id,true);g.addEventListener("click",show);g.addEventListener("keydown",ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();show()}});svg.append(g)});
+  return svg;
+}
+function srcLink(rec){return rec&&/^https?:\/\//i.test(rec.src)?el("a",{href:rec.src,target:"_blank",rel:"noopener noreferrer"},"출처"):rec&&rec.src?rec.src:"출처 없음"}
+
+function render(){
+  const R=$("result");R.replaceChildren();const[a,b]=sel;
+  for(const i of[0,1])$("nf"+i).textContent=sel[i]?describe(sel[i]):"";
+  if(!a||!b){R.append(el("p",{class:"sub"},"두 사람을 고르면 관계가 여기에 나옵니다."));return}
+  if(a===b){R.append(el("p",{class:"big"},"같은 사람입니다."));return}
+  const div=F.divorce.get(key(a,b));
+  if(div)R.append(el("p",{style:"margin-bottom:12px"},el("b",{},"이혼한 사이입니다. "),srcLink(div)));
+  const rs=relate(F,a,b);
+  if(!rs.length){R.append(el("span",{class:"kind none-k"},"연결 없음"),el("p",{class:"big"},`${nm(a)} · ${nm(b)}`),el("p",{},"이 데이터 안에서는 두 사람을 잇는 길이 없습니다."));return}
+  if(view>=rs.length)view=0;
+  const r=rs[view],[big,txt,cls]=headline(r);
+  R.append(el("span",{class:"kind "+cls},KN[r.kind]),el("p",{class:"big"},`${nm(a)} · ${nm(b)}: ${big}`),el("p",{},txt));
+  rs.forEach((o,i)=>{if(i!==view)R.append(el("div",{class:"also"},el("span",{},"두 사람은 다른 길로도 이어집니다: ",el("b",{},headline(o)[0])),el("button",{type:"button",onclick:()=>{view=i;render()}},"이 길 보기")))});
+  const color={spouse:"#c0392f",blood:"#14606b",inlaw:"#9a5a00",net:"#7d2f5c"}[r.kind];
+  R.append(el("div",{class:"tree"},drawTree(r.path,color)));
+  const lg=el("div",{class:"legend"},el("span",{},el("i"),"부모와 자녀"),el("span",{},el("i",{class:"m"}),"혼인"),el("span",{},"위쪽이 윗세대입니다. 이름을 누르면 정보가 나옵니다."));R.append(lg);const tr=R.querySelector(".tree");if(tr.scrollWidth>tr.clientWidth)lg.append(el("span",{},el("b",{},"그림을 옆으로 밀면 나머지가 이어집니다.")));
+  const ol=el("ol");r.path.forEach((n,i)=>{if(!i)return;const q=r.path[i-1].id,li=el("li",{},`${nm(q)}의 ${role(n.id,n.via)} `,el("b",{},nm(n.id)));
+    if(n.via==="wed")li.append(" (",srcLink(F.marriage.get(key(q,n.id))),")");ol.append(li)});
+  R.append(el("details",{},el("summary",{},"글로 보기와 혼인 출처"),ol));
+}
+function showPerson(id,scroll){
+  const S=$("person"),p=P(id),dl=el("dl"),row=(t,ids,f)=>{dl.append(el("dt",{},t));const dd=el("dd");if(!ids.length)dd.append("데이터에 없음");ids.forEach(x=>{dd.append(el("button",{type:"button",class:"lnk",onclick:()=>showPerson(x)},nm(x)));if(f)dd.append(f(x)," ")});dl.append(dd)};
+  dl.append(el("dt",{},"출생"),el("dd",{},born(p)));if(p.co)dl.append(el("dt",{},"기업"),el("dd",{},p.co));
+  row("부모",F.parents.get(id));row("배우자",F.spouses.get(id),x=>srcLink(F.marriage.get(key(id,x))));
+  const ex=[...F.divorce.keys()].map(k=>k.split("|")).filter(k=>k.includes(id)).map(k=>k[0]===id?k[1]:k[0]);
+  if(ex.length)row("이혼",ex,x=>srcLink(F.divorce.get(key(id,x))));
+  row("자녀",F.children.get(id));
+  S.replaceChildren(el("h2",{},p.name+(p.sex?` (${p.sex})`:"")),dl,el("div",{class:"examples",style:"margin:0"},...[0,1].map(i=>el("button",{type:"button",onclick:()=>{choose(i,id);$("result").scrollIntoView({block:"nearest"})}},["첫 번째","두 번째"][i]+" 사람으로"))));
+  S.hidden=false;if(scroll)S.scrollIntoView({block:"nearest"});
+}
+function choose(i,id){sel[i]=id;view=0;$("in"+i).value=id?nm(id):"";render()}
+
+function setupPicker(i){
+  const inp=$("in"+i),ls=$("ls"+i);let hits=[],cur=0;
+  const close=()=>{ls.hidden=true;inp.setAttribute("aria-expanded","false");inp.removeAttribute("aria-activedescendant")};
+  const mark=()=>{[...ls.children].forEach((li,k)=>li.setAttribute("aria-selected",k===cur));const li=ls.children[cur];if(li&&hits.length){inp.setAttribute("aria-activedescendant",li.id);li.scrollIntoView({block:"nearest"})}};
+  const open=()=>{const q=inp.value.normalize("NFC").trim().toLowerCase();if(!q){close();return}
+    const score=p=>{const n=p.name.toLowerCase();return n===q?0:n.startsWith(q)?1:n.includes(q)?2:p.co.toLowerCase().includes(q)?3:9};
+    hits=[...F.people.values()].map(p=>[score(p),p]).filter(x=>x[0]<9).sort((x,y)=>x[0]-y[0]||x[1].name.localeCompare(y[1].name,"ko")).slice(0,40).map(x=>x[1].id);cur=0;
+    ls.replaceChildren(...(hits.length?hits.map((id,k)=>el("li",{role:"option",id:`o${i}_${k}`,onmousedown:e=>{e.preventDefault();take(k)}},nm(id),el("small",{},describe(id)))):[el("li",{class:"none"},"데이터에 없는 이름입니다.")]));
+    ls.hidden=false;inp.setAttribute("aria-expanded","true");mark()};
+  const take=k=>{choose(i,hits[k]);close()};
+  inp.addEventListener("input",()=>{if(sel[i]){sel[i]=null;render()}open()});
+  inp.addEventListener("focus",()=>{inp.select();if(!sel[i])open()});
+  inp.addEventListener("blur",()=>{close();const q=inp.value.normalize("NFC").trim(),m=[...F.people.values()].filter(p=>p.name===q);if(!sel[i]&&m.length===1)choose(i,m[0].id);else if(!sel[i]&&m.length>1)$("nf"+i).textContent=`같은 이름이 ${m.length}명 있습니다. 목록에서 골라 주세요.`});
+  inp.addEventListener("keydown",e=>{if(e.isComposing)return;
+    if(e.key==="Escape")close();
+    else if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(ls.hidden)open();else if(hits.length){cur=(cur+(e.key==="ArrowDown"?1:hits.length-1))%hits.length;mark()}}
+    else if(e.key==="Enter"&&!ls.hidden&&hits.length){e.preventDefault();take(cur);if(i===0&&!sel[1])$("in1").focus()}});
+}
+function load(src){
+  F=buildFamily(src);sel=[null,null];view=0;$("in0").value=$("in1").value="";$("person").hidden=true;
+  $("stat").textContent=`인물 ${F.people.size}명, 혼인 ${F.marriage.size}건, 이혼 ${F.divorce.size}건을 바탕으로 두 사람의 관계를 찾습니다.`;
+  $("checks").replaceChildren(...F.checks.map(t=>el("li",{},t)));$("chkT").textContent=`데이터 점검 (${F.checks.length}건)`;
+  $("companies").replaceChildren(...[...F.people.values()].filter(p=>p.co).sort((a,b)=>a.co.localeCompare(b.co,"ko")).map(p=>el("button",{type:"button",onclick:()=>{choose(sel[0]&&!sel[1]?1:0,p.id);window.scrollTo({top:0})}},`${p.co} ${p.name}`)));
+  const byName=n=>{const m=[...F.people.values()].filter(p=>p.name===n);return m.length===1?m[0].id:null};
+  $("examples").replaceChildren(el("span",{class:"sub"},"예시"));
+  for(const[a,b]of[["이재용","구광모"],["이병철","홍진기"],["박용훈","박상민"],["이재용","최태원"]]){const x=byName(a),y=byName(b);if(x&&y)$("examples").append(el("button",{type:"button",onclick:()=>{choose(0,x);choose(1,y)}},`${a} · ${b}`))}
+  render();
+}
+$("swap").addEventListener("click",()=>{const[a,b]=sel;choose(0,b);choose(1,a)});
+$("files").addEventListener("change",async e=>{$("ferr").textContent="";try{const src={};
+  for(const f of e.target.files){const n=f.name.normalize("NFC"),k=["인물","자식","결혼","이혼"].find(k=>n.includes(k));if(!k)continue;if(src[k])throw Error(`'${k}' 파일이 두 개입니다. 하나만 골라 주세요.`);
+    const buf=await f.arrayBuffer();try{src[k]=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch{src[k]=new TextDecoder("euc-kr").decode(buf)}}
+  const miss=["인물","자식","결혼","이혼"].filter(k=>!src[k]);if(miss.length)throw Error(miss.join(", ")+" 파일이 빠졌습니다. 네 파일을 함께 골라 주세요.");
+  load(src);$("ferr").textContent="새 데이터를 불러왔습니다."}catch(x){$("ferr").textContent=x.message}e.target.value=""});
+setupPicker(0);setupPicker(1);load(CSV);
+</script>
+</body>
+</html>
